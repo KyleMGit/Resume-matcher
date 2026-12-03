@@ -1,0 +1,15 @@
+# Preprocessing, resume index, hard layer and BM25.
+requests>=2.31
+pandas>=2.0
+nltk>=3.8          # Porter stemmer only; no corpora to download
+
+# Embedding setup, precomputation and retrieval.
+numpy>=1.26
+huggingface-hub>=0.34,<2
+tokenizers>=0.21,<1
+onnxruntime>=1.20,<2
+
+# Optional. Improves person-name removal in PiiScrubber.py; the scrubber degrades gracefully
+# without it and reports whether it was used.
+#   pip install spacy && python -m spacy download en_core_web_sm
+# spacy>=3.7

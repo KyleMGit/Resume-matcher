@@ -1,0 +1,13 @@
+# Keep datasets, derived assets, evaluation artifacts, and local settings out of Git.
+/data/
+/models/
+/_scratch/
+/.idea/
+/.venv/
+/.env
+/.env.*
+__pycache__/
+*.py[cod]
+*.csv
+*.xlsx
+*.run
