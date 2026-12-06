@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resume Matcher</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="rail__name" href="#/"><span class="rail__mark" aria-hidden="true"><i></i><i></i></span>Resume Matcher</a>
+    <a class="btn btn--primary" href="#/new" id="nav-new"></a>
+    <div class="rail__nav" id="nav"></div>
+    <div class="rail__mine" id="mine" hidden></div>
+    <p class="rail__note">Runs on this computer. Resume text is scrubbed, not anonymous, so it stays here.</p>
+  </nav>
+  <main class="stage" id="stage" tabindex="-1"></main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

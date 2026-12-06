@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies is needed. Raw data, scratch work and local environments stay out.
+*
+!src
+!app
+!data/processed
+!data/index
+!data/embeddings
+!models
+**/__pycache__
+**/*.pyc

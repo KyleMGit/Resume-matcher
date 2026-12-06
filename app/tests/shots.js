@@ -1,0 +1,50 @@
+// Screenshots of every page of the real app, resume text masked (?redact). Usage: node shots.js <prefix>
+const { spawn } = require('child_process');
+const fs = require('fs');
+const S = __dirname, EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const BASE = 'http://127.0.0.1:8765/?redact', PRE = process.argv[2] || 's';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=9334', '--user-data-dir=' + S + '/edgeprof3', 'about:blank'], { stdio: 'ignore' });
+  let target;
+  for (let i = 0; i < 40 && !target; i++) { await sleep(250); try { target = (await (await fetch('http://127.0.0.1:9334/json')).json()).find(t => t.type === 'page'); } catch (e) {} }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise(r => ws.onopen = r);
+  let n = 0; const waiting = {}, errors = [];
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && waiting[d.id]) { waiting[d.id](d); delete waiting[d.id]; } else if (d.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(d.params.exceptionDetails).slice(0, 300)); };
+  const send = (method, params) => new Promise(r => { const id = ++n; waiting[id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result.result && r.result.result.value; };
+  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev('!!(' + expr + ')')) return true; await sleep(80); } console.log('TIMEOUT', expr); return false; };
+  const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  const shot = async name => { await sleep(500); const words = await ev('(function(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n=0,t;while(t=w.nextNode()){var p=t.parentElement;if(!p||!t.nodeValue.trim())continue;if(p.checkVisibility&&!p.checkVisibility())continue;var r=p.getBoundingClientRect();if(r.width<1||r.height<1||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;var c=getComputedStyle(p);if(c.visibility==="hidden"||c.display==="none")continue;n+=t.nodeValue.replace(/[^!-~\u00a0-\uffff]+/g," ").trim().split(" ").filter(Boolean).length;}return n;})()'); console.log(name + '	' + words); const r = await send('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(S + '/' + PRE, { recursive: true }); fs.writeFileSync(S + '/' + PRE + '/' + name + '.png', Buffer.from(r.result.data, 'base64')); };
+  const go = async hash => { await ev('location.hash = ' + JSON.stringify(hash)); await sleep(500); };
+  const click = sel => ev('document.querySelector(' + JSON.stringify(sel) + ').click()');
+  await send('Runtime.enable'); await send('Page.enable'); await size(1500, 1000);
+  const P = '#/p/4R01NS120922-02';
+  await send('Page.navigate', { url: BASE + '#/' });
+  await until('document.querySelectorAll(".ledger tbody tr").length >= 50');
+  await ev('localStorage.clear()'); await send('Page.reload'); await sleep(600); await until('document.querySelectorAll(".ledger tbody tr").length >= 50');
+  // state: one pasted match, three kept resumes
+  await go('#/shortlist'); await until('document.querySelector(".empty")'); await shot('12-shortlist-empty');
+  await go('#/new'); await until('document.getElementById("n-go")'); await shot('13-new-empty');
+  await click('[data-eg="3"]'); await until('document.querySelector(".verdict--stop")'); await shot('14-new-stopped'); await click('#n-go'); await until('location.hash.indexOf("#/p/m-") === 0 && document.querySelector("#pane-brief")', 30000); await shot('15-match-stopped');
+  await go('#/new'); await until('document.getElementById("n-go")'); await click('[data-eg="0"]'); await until('document.querySelector(".verdict")'); await shot('07-new');
+  await click('#n-go'); await until('/#\\/p\\/m-/.test(location.hash) && document.querySelectorAll(".cand").length >= 5', 30000);
+  const M = await ev('location.hash');
+  await ev('document.querySelectorAll(".cand .keep")[0].click(); document.querySelectorAll(".cand .keep")[2].click()');
+  await shot('08-match');
+  await go(P); await until('document.querySelectorAll(".cand").length >= 5'); await ev('document.querySelectorAll(".cand .keep")[0].click()');
+  await shot('03-project');
+  await size(1500, 1700); await click('.cand__open'); await until('document.querySelector("#pane-sheet")'); await shot('04-resume-evidence');
+  await click('[data-slant="tab"] [data-v="full"]'); await shot('05-resume-fulltext');
+  await size(1500, 1100); await click('[data-slant="tab"] [data-v="evidence"]'); await shot('A-side'); await click('[data-slant="layout"] [data-v="stack"]'); await shot('B-matches-first'); await click('[data-slant="layout"] [data-v="read"]'); await shot('C-read'); await click('[data-slant="layout"] [data-v="side"]');
+  await size(1500, 1000); await click('[data-slant="top"] [data-v="10"]'); await until('document.querySelectorAll(".cand").length === 10'); await ev('document.querySelectorAll(".cand .keep")[7].click()'); const eighth = await ev('document.querySelectorAll(".cand")[7].dataset.id'); await click('[data-slant="top"] [data-v="5"]'); await until('document.querySelectorAll(".cand").length === 5'); await go(P + '/r/' + eighth); await until('document.querySelector(".also")'); await shot('16-outside-top');
+  await go('#/'); await until('document.querySelectorAll(".ledger").length >= 1'); await shot('01-projects');
+  await click('[data-slant="scope"] [data-v="none"]'); await shot('02-projects-stopped');
+  await click('.ledger:last-of-type tbody tr'); await until('document.querySelector("#pane-brief")'); await shot('06-stopped-project');
+  await go('#/shortlist'); await until('document.querySelectorAll(".ledger").length >= 1'); await shot('09-shortlist');
+  await size(1500, 1600); await go('#/how'); await until('document.querySelectorAll(".hstep").length === 5'); await shot('10-how');
+  await size(820, 1400); await go(P + '/r/81042872'); await until('document.querySelector("#pane-sheet")'); await shot('11-narrow');
+  console.log('done', M, errors.join(' | '));
+  ws.close(); edge.kill(); process.exit(0);
+})().catch(e => { console.error('ABORT', e.message); process.exit(2); });

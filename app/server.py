@@ -1,0 +1,296 @@
+"""The web app. From the project root: python -B -m app.server [--port 8765]
+
+Serves app/static and a small JSON API over app/engine.py.
+
+Local (the default): listens on this machine only (127.0.0.1) and sends no cross-origin
+headers, because the resume text it serves is scrubbed, not anonymous.
+
+Hosted (--hosted, or RM_HOSTED=1): listens on every interface, behind a TLS-terminating
+proxy, and answers nothing but the sign-in page until the shared password is given.
+It needs RM_PASSWORD (12 characters or more) and RM_HOSTS (the host names it may answer
+as, comma separated), and refuses to start without them. See app/DEPLOY.md.
+"""
+import argparse
+import hmac
+import json
+import mimetypes
+import os
+import secrets
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from app.engine import Engine, NotFound
+
+STATIC = Path(__file__).resolve().parent / 'static'
+ENGINE = None
+READY = threading.Event()
+FAILED = []
+
+HOSTED = False
+PASSWORD = b''
+HOSTS = set()
+SESSIONS = {}                    # token -> expiry time; in memory, so a restart signs everyone out
+SESSION_SECONDS = 12 * 60 * 60
+FAILURES = []                    # times of recent wrong passwords, across all visitors
+MAX_FAILURES, FAILURE_WINDOW = 10, 5 * 60
+GUARD = threading.Lock()
+MAX_MATCHES = 200                # pasted descriptions kept by a hosted server
+
+LOGIN_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Resume Matcher</title>
+<style>
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f6f8; color: #111827; font: 15px/1.5 system-ui, sans-serif; }
+form { display: grid; gap: 14px; width: min(340px, calc(100vw - 48px)); padding: 28px; border: 1px solid #e2e5ea; border-radius: 12px; background: #fff; }
+h1 { margin: 0; font-size: 20px; } p { margin: 0; color: #5b6472; font-size: 14px; } p.err { color: #a32a22; }
+input { height: 40px; padding: 0 12px; border: 1px solid #d9dde4; border-radius: 8px; font: inherit; }
+button { height: 40px; border: 0; border-radius: 8px; background: #111827; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+</style></head><body>
+<form method="post" action="/login">
+<h1>Resume Matcher</h1>
+<p>A private course demo. Enter the password you were given.</p>
+<!--note-->
+<label for="p" style="font-size:14px;font-weight:600">Password</label>
+<input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
+<button type="submit">Sign in</button>
+</form></body></html>"""
+
+
+def load():
+    global ENGINE
+    try:
+        ENGINE = Engine()
+        READY.set()
+        # Load the encoder now so the first pasted description is not the slow one.
+        with ENGINE.lock:
+            ENGINE.encoder.encode(['warm up'], is_query=True)
+    except Exception as exc:        # shown to the person on the page, not swallowed
+        FAILED.append(f'{type(exc).__name__}: {exc}')
+        traceback.print_exc()
+
+
+def locked_out():
+    now = time.time()
+    with GUARD:
+        FAILURES[:] = [t for t in FAILURES if now - t < FAILURE_WINDOW]
+        return len(FAILURES) >= MAX_FAILURES
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'ResumeMatcher'
+
+    def log_message(self, *args):
+        pass
+
+    def guard_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        if HOSTED:
+            self.send_header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+            self.send_header('Strict-Transport-Security', 'max-age=31536000')
+            self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+
+    def send_body(self, data, content_type, status=200, cache='no-store', extra=()):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', cache)
+        self.guard_headers()
+        for name, value in extra:
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, body, status=200):
+        self.send_body(json.dumps(body).encode('utf-8'), 'application/json; charset=utf-8', status)
+
+    def redirect(self, where, extra=()):
+        self.send_response(303)
+        self.send_header('Location', where)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.guard_headers()
+        for name, value in extra:
+            self.send_header(name, value)
+        self.end_headers()
+
+    def allowed_host(self):
+        host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
+        if host in (HOSTS if HOSTED else ('127.0.0.1', 'localhost')):
+            return True
+        self.send_json({'error': 'This app does not answer at that address.'}, 403)
+        return False
+
+    def same_origin(self):
+        """A form or script on another site cannot post here."""
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        return (urlparse(origin).hostname or '').lower() in (HOSTS if HOSTED else ('127.0.0.1', 'localhost'))
+
+    def signed_in(self):
+        if not HOSTED:
+            return True
+        token = ''
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            name, _, value = part.strip().partition('=')
+            if name == 'rm_session':
+                token = value
+        now = time.time()
+        with GUARD:
+            for old in [t for t, until in SESSIONS.items() if until < now]:
+                del SESSIONS[old]
+            return bool(token) and token in SESSIONS
+
+    def login_page(self, note='', status=200):
+        page = LOGIN_PAGE.replace('<!--note-->', f'<p class="err" role="alert">{note}</p>' if note else '')
+        self.send_body(page.encode('utf-8'), 'text/html; charset=utf-8', status)
+
+    def sign_in(self):
+        if locked_out():
+            return self.login_page('Too many wrong passwords. Try again in a few minutes.', 429)
+        try:
+            length = min(int(self.headers.get('Content-Length') or 0), 4_000)
+            given = parse_qs(self.rfile.read(length).decode('utf-8', 'replace')).get('password', [''])[0]
+        except ValueError:
+            given = ''
+        if not hmac.compare_digest(given.encode('utf-8'), PASSWORD):
+            with GUARD:
+                FAILURES.append(time.time())
+            time.sleep(1)
+            return self.login_page('That password is not right.', 401)
+        token = secrets.token_urlsafe(32)
+        with GUARD:
+            SESSIONS[token] = time.time() + SESSION_SECONDS
+        self.redirect('/', [('Set-Cookie', f'rm_session={token}; Path=/; Max-Age={SESSION_SECONDS}; HttpOnly; Secure; SameSite=Strict')])
+
+    def sign_out(self):
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            name, _, value = part.strip().partition('=')
+            if name == 'rm_session':
+                with GUARD:
+                    SESSIONS.pop(value, None)
+        self.redirect('/login', [('Set-Cookie', 'rm_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict')])
+
+    def api(self, name, q, body=None):
+        if FAILED:
+            return self.send_json({'error': 'The ranking data did not load.' + ('' if HOSTED else ' ' + FAILED[0])}, 503)
+        if name == 'status':
+            return self.send_json({'ready': READY.is_set()})
+        if not READY.is_set():
+            return self.send_json({'error': 'Still loading the index and vectors.', 'loading': True}, 503)
+        get = lambda key, default=None: q.get(key, [default])[0]
+        try:
+            if name == 'overview':
+                return self.send_json(dict(ENGINE.overview(), hosted=HOSTED))
+            if name == 'projects':
+                return self.send_json(ENGINE.list_projects())
+            if name == 'subject':
+                return self.send_json(ENGINE.subject(get('id')))
+            if name == 'rank':
+                return self.send_json(ENGINE.rank(get('id'), max(1, min(50, int(get('top', 5)))),
+                                                  get('mode', 'allow_unknown'), float(get('w', 0.25)), get('include')))
+            if name == 'resume':
+                return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
+            if name == 'match' and body is not None:
+                if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
+                    return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)
+                return self.send_json(ENGINE.add_match(str(body.get('text', ''))))
+            if name == 'read' and body is not None:
+                return self.send_json(ENGINE.read(str(body.get('text', ''))))
+            if name == 'match-remove' and body is not None:
+                ENGINE.remove_match(str(body.get('id', '')))
+                return self.send_json({})
+        except NotFound:
+            return self.send_json({'error': 'Not found.', 'missing': True}, 404)
+        except ValueError as exc:
+            return self.send_json({'error': str(exc)}, 400)
+        except Exception as exc:
+            traceback.print_exc()
+            return self.send_json({'error': 'Something went wrong on the server.' if HOSTED else f'{type(exc).__name__}: {exc}'}, 500)
+        self.send_json({'error': 'Not found.'}, 404)
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if HOSTED and url.path == '/healthz':        # for the host's health check; says nothing else
+            return self.send_body(b'ok', 'text/plain')
+        if not self.allowed_host():
+            return
+        if HOSTED and url.path == '/login':
+            return self.redirect('/') if self.signed_in() else self.login_page()
+        if HOSTED and url.path == '/robots.txt':
+            return self.send_body(b'User-agent: *\nDisallow: /\n', 'text/plain')
+        if not self.signed_in():
+            if url.path.startswith('/api/'):
+                return self.send_json({'error': 'Sign in first.', 'signin': True}, 401)
+            return self.redirect('/login')
+        if url.path.startswith('/api/'):
+            return self.api(url.path[5:], parse_qs(url.query))
+        target = (STATIC / (url.path.lstrip('/') or 'index.html')).resolve()
+        if STATIC not in target.parents or not target.is_file():
+            self.send_error(404)
+            return
+        self.send_body(target.read_bytes(), mimetypes.guess_type(target.name)[0] or 'application/octet-stream', cache='no-cache')
+
+    def do_POST(self):
+        if not self.allowed_host():
+            return
+        url = urlparse(self.path)
+        if not self.same_origin():
+            return self.send_json({'error': 'That request came from another site.'}, 403)
+        if HOSTED and url.path == '/login':
+            return self.sign_in()
+        if HOSTED and url.path == '/logout':
+            return self.sign_out()
+        if not self.signed_in():
+            return self.send_json({'error': 'Sign in first.', 'signin': True}, 401)
+        # A JSON content type cannot be sent by another site's page without permission.
+        if not url.path.startswith('/api/') or 'application/json' not in (self.headers.get('Content-Type') or ''):
+            self.send_error(400)
+            return
+        try:
+            length = min(int(self.headers.get('Content-Length') or 0), 400_000)
+            body = json.loads(self.rfile.read(length) or b'{}')
+        except ValueError:
+            return self.send_json({'error': 'Unreadable request.'}, 400)
+        self.api(url.path[5:], {}, body if isinstance(body, dict) else {})
+
+
+def main():
+    global HOSTED, PASSWORD, HOSTS
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--port', type=int, default=int(os.environ.get('PORT') or 8765))
+    parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--hosted', action='store_true', default=os.environ.get('RM_HOSTED') == '1')
+    args = parser.parse_args()
+    if args.hosted:
+        PASSWORD = (os.environ.get('RM_PASSWORD') or '').encode('utf-8')
+        HOSTS = {h.strip().lower() for h in (os.environ.get('RM_HOSTS') or '').split(',') if h.strip()}
+        if len(PASSWORD) < 12 or not HOSTS:
+            sys.exit('Hosted mode needs RM_PASSWORD (12 characters or more) and RM_HOSTS (the host names to answer as). Not starting.')
+        HOSTED = True
+    threading.Thread(target=load, daemon=True).start()
+    server = ThreadingHTTPServer(('0.0.0.0' if HOSTED else '127.0.0.1', args.port), Handler)
+    if HOSTED:
+        print(f'Resume Matcher, hosted, password required, on port {args.port} as {", ".join(sorted(HOSTS))}', flush=True)
+    else:
+        address = f'http://127.0.0.1:{args.port}/'
+        print(f'Resume Matcher is at {address}  (Ctrl+C to stop)', flush=True)
+        if not args.no_browser:
+            webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == '__main__':
+    main()

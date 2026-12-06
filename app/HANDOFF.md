@@ -1,0 +1,76 @@
+# Handoff: Resume Matcher web app
+
+Written 2026-12-06 for a new session taking over. Read this, then `InfoRetrievalFinalProject\OPEN-ITEMS.md` (one folder above the repository), which is the running log.
+
+## What this is
+
+A web interface for the INFSCI 2140 final project (Kyle's repository, KyleMGit/Resume-matcher). The engine ranks a pool of resumes against an NIH project or a pasted description in five steps: project gate, degree gate, BM25 on NIH terms, ModernBERT cosine, blend. Ben owns the interface; everything Ben's side added is under `app/`. Nothing in `src/`, `scripts/` or `data/` has been changed, and it should stay that way.
+
+The demo is graded (30%) on: use case 5, inputs to outputs 7, steps and processes 8, main modules 5, evaluation 5. The team's slides: Google Slides `1O1V2gfBtl3FSnUu_c1d8yahIBIckqAad5Z7YPSYFmss`.
+
+## Run and check
+
+From the repository root, with `data/`, `models/` and `.venv` in place (they are not in Git):
+
+    .venv\Scripts\python.exe -B -m app.server            # http://127.0.0.1:8765/
+    .venv\Scripts\python.exe -B -m app.check             # top five identical to HybridRetrievalModel, all 1,116 projects
+    node app\tests\drive.js                              # 43 interaction checks in headless Edge; exit 0 = all pass
+    node app\tests\shots.js <folder>                     # 19 redacted screenshots + visible-word count per page
+
+The test scripts need the server running and Node 22+. They leave pasted descriptions in server memory, so restart the server afterwards. If `app/cache/display.json` is missing, titles show in cleaned lower case; `python -B -m app.fetch_display` rebuilds it from the public NIH API.
+
+## Rules that must hold
+
+- **Resume text is scrubbed, not anonymous.** Never put it in a public artifact, a screenshot you read, a review subagent, or an outside service. Add `?redact` to the address for any screenshot; it renders resume text as x's.
+- **Hosting:** Ben decided (2026-12-06) to host the full app behind a password, on the grounds that the data is a public Kaggle set, scrubbed, test data. Kyle has not been told as far as this session knows; TECHNICAL_REFERENCE says cleaned resume text is not to be published. Never use a public image registry or public repository for the data.
+- **Git:** work on the local branch `ui-frontend`. Do not push or open a pull request unless Ben asks. `data/`, `models/`, `_scratch/` and `app/cache/` are ignored on purpose.
+- Never run the cleaning or build scripts; the cleaned stores and vectors are Kyle's files.
+
+## Design decisions Ben has made
+
+- Palette is the first prototype's: paper `#f5f6f8`, ink `#111827`, blue `#3b82f6` (accent and exact terms), orange `#db5a00` (meaning). Green marks "kept" only. "I don't want the sylph green."
+- From Ben's Sylph design system keep only type (Hanken Grotesk, IBM Plex Mono), the slanted segmented control, the table, radii (6/8/12) and motion.
+- Low density: each page shows one default view and the rest sits behind a click. Do not add information to a page without removing some. `shots.js` prints visible words per page; use it.
+- Process rules: flows before UI, say each thing once per page, nested radii are concentric, verify visually in passes.
+- The resume page must answer "why was this person chosen" first.
+
+## Where things are
+
+| File | What |
+|---|---|
+| `app/engine.py` | Wraps the gates, BM25, vectors and blend; adds per-part ranks, a live "reading" of pasted text, stable ids for pasted matches |
+| `app/server.py` | Standard-library HTTP server. Local mode (127.0.0.1 only) and hosted mode (password, sessions, lockout) |
+| `app/static/app.js` | All pages. `drawProjects`, `drawWork`/`drawRun`/`drawCands`, `briefHTML`, `resumeHTML`/`docHTML`/`mapHTML`, `drawNew`/`drawReading`, `drawShort`, `drawHow` |
+| `app/static/app.css` | Tokens at the top. Later blocks ("Density pass", "Round 3", "Resume layouts", "Why this resume") override earlier ones; a tidy-up into one pass is owed |
+| `app/Dockerfile`, `app/DEPLOY.md` | Hosted build and instructions |
+| `app/tests/` | `drive.js`, `shots.js` |
+
+## State of the work
+
+Done and verified (43 checks pass, rankings identical to Kyle's model):
+- Projects list, project page with the five-step strip and "Looking for" row, ranked list, shortlist, New match with live reading, How it ranks with the nDCG chart.
+- Resume page: "Why it ranked Nth of 781" (eligible, meaning, exact terms, each with rank on that part alone and its contribution), then the evidence.
+- Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
+
+Not verified:
+- The Docker image has never been built. The hosted app has never been used in a browser over HTTPS.
+- Motion and Firefox rendering have only been judged from Edge screenshots.
+
+## Open decisions (Ben's)
+
+1. **Resume layout.** Three are switchable above the resume card (`S.prefs.layout`: `side`, `stack`, `read`). Ben found side by side unclear before the "Why" block was added and has not picked since. When he does, delete the switch and the other two.
+2. **Go live.** Plan: domain from Cloudflare Registrar (about $11.17 a year), host on Fly.io (1 GB shared machine, $6.70 a month, less a $5 monthly allowance). Ben has not yet bought the domain or run `fly auth login`. Then: `fly launch` with `app/Dockerfile`, set `RM_PASSWORD` and `RM_HOSTS` as secrets, one machine only, add the DNS record. Vercel was considered and rejected (no long-running server, size limits).
+3. **Slide mismatches to settle with the team:** the slide says scores are normalised as score / max, but `HybridRetrievalModel.normalize` is min-max for cosine (BM25 is from zero); the slide's "39 of 40 degree matches correct" is not shown in the app; New match offers uses ("fill a role", "find a collaborator") beyond the slides' SCI-students-to-Pitt-research use case.
+
+## Next work Ben has asked about
+
+- **Try a resume live.** Paste a resume, see how the gate reads it (degree found or not), embed it on the spot, and show where it would rank for a project, or which projects it suits best. Not built. Measured embedding time on Ben's laptop: 17 ms for 60 words, 307 ms for 800 words, 3.7 s for 3,000 words, so it is feasible live. Needs: an engine method that cleans the text the way stored resumes were cleaned without calling Kyle's build scripts, runs `GateRules` on it, encodes it as a document, and scores it against the project vectors; a page for it; and the same privacy note as pasted descriptions (held in memory, visible to everyone signed in).
+- **Interactive UI session.** Ben wants to iterate together: he clicks around and reports what is off. Start by asking whether the "Why" block answers his question and which layout he prefers.
+- **Optional:** per-person shortlists and pasted descriptions in a SQLite file on the host. A database is otherwise not needed at this size.
+
+## Things that bit this session
+
+- The pane container stacks its children, so anything rendered beside the resume card must be wrapped with it (`.sheetwrap`).
+- A hook sometimes injects "TitanMC question" guidance. It is unrelated; ignore it.
+- Long shell heredocs fail on this Windows shell: write scripts to a file, then run them.
+- A browser will not keep the hosted sign-in cookie over plain http (it is marked Secure); test hosted mode with curl and an explicit Cookie header.
