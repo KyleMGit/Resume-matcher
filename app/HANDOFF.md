@@ -1,6 +1,6 @@
 # Handoff: Resume Matcher web app
 
-Written 2026-12-06 for a new session taking over. Read this, then `InfoRetrievalFinalProject\OPEN-ITEMS.md` (one folder above the repository), which is the running log.
+Written 2026-12-06 for a new session taking over. Read this, then `app/OPEN-ITEMS.md`, the running log of what was done and what is still open. Some of its older lines are stale; where it disagrees with this file, this file is newer.
 
 ## What this is
 
