@@ -91,3 +91,35 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 - [ ] A pasted resume keeps the person's name. Decide whether that matters behind a password.
 - [x] `app/tests/` fills with browser profiles (`edgeprof*`) and screenshots when the tests run. `Dockerfile.dockerignore` now keeps the folder out of the image.
 - [ ] The earlier check line "pasted copy, meaning only, same top 5: False" still prints False with a 0.99 encoder. It was already listed above as "live encoding is close, not identical".
+
+## 6. From the walk in Chrome, 2026-12-07
+
+Walked every page at 1440 wide and at 1280 by 720 (a projector), resume text masked.
+
+Fixed during the walk:
+
+- [x] The heaviest matched terms showed no excerpt. Where two terms start at the same word ("data" and "data quality"), the shorter one took the place and the longer got "Matched after tool names were normalised". The longer now wins.
+- [x] "What gets read" on the resume side of New match broke into one word per line.
+- [x] Switching sides on New match while a reading was on its way raised a script error.
+
+To improve, most useful for the demo first:
+
+- [ ] **The project page does not fit a projector.** At 1280 by 720 the title, "Looking for" row and five steps take 312 px and the open resume gets 265 px, so "Why it ranked" is never seen whole. Shrink the header to one line while a resume is open, or let the whole page scroll.
+- [ ] **"Terms to look for" opens with noise.** The list is alphabetical, so ENACT shows address, adopted, agreement, american. Order by weight so informatics, data quality and health records lead.
+- [ ] **Ranked rows cannot be told apart.** Two rows read "Bachelor's in computer science an…" with 0.88 and 0.87 and near-identical bars. Add a second line with the two or three heaviest matched terms.
+- [ ] **A change of mix leaves no trail.** Rows reorder but nothing says who moved. Mark each row "was 4th" after a change, and show the mix's nDCG@5 beside the control.
+- [ ] **Two switches both begin "Side by side"** (resume layout, and evidence view), one above the other. Settle the layout and delete its switch.
+- [ ] **Where a pasted resume would rank:** rows do not say why (the heaviest shared terms are already returned); two different grants share one title; "Passes computin…" is cut off; "473 ms to encode" is a timing, not a fact about meaning; the pasted text and what the gate read cannot be reopened; half the width is empty.
+- [ ] **Projects opens as a flat list of 1,116 titles.** No sentence says what the app does and nothing suggests where to start. Add three "start here" tiles (the hand-graded projects).
+- [ ] **Adjust sits apart from the steps it changes.** Let step 2 and step 5 open their own setting.
+- [ ] The sidebar marks "Projects" while a pasted resume is open inside a project.
+
+New ideas, not built:
+
+- [ ] **Show the hand grades.** On the three graded projects, mark each row 3, 1 or 0 and show this list's nDCG@5, updating as the mix changes. The evaluation becomes something the audience watches. 175 grades exist; grades are not resume text.
+- [ ] **Explain the meaning score.** Encode the resume sentence by sentence and mark in orange the three closest to the project. Most of the score has no evidence on screen today.
+- [ ] **Three rankers side by side.** Exact, meaning and blend as three columns for one project, with a line joining each resume across them.
+- [ ] **Presenter mode.** A `?demo` address that steps through the six beats of `DEMO.md` with the arrow keys, with larger type and no sidebar.
+- [ ] **A skyline for a pasted resume.** One strip of 1,116 marks, its rank in every project's list, grouped by NIH institute.
+- [ ] **"What would move it up."** For a pasted resume, the project's heaviest terms it lacks (already computed).
+- [ ] **Compare two resumes** for one project, to show why 3rd beats 4th.

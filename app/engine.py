@@ -586,9 +586,9 @@ class Engine:
                 pattern = r'(?<![^\W_])' + GAP.join(re.escape(w) for w in words) + r'(?![^\W_])'
                 for hit in re.finditer(pattern, text):
                     spans.append([hit.start(), hit.end(), number])
-            spans.sort()
+            spans.sort(key=lambda span: (span[0], -span[1]))
             kept, edge = [], 0
-            for span in spans:           # longest-first is not needed; just drop overlaps
+            for span in spans:           # at one starting point the longer term wins ("data quality" over "data")
                 if span[0] >= edge:
                     kept.append(span)
                     edge = span[1]

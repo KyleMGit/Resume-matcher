@@ -480,9 +480,10 @@
     clearTimeout(readTimer);
     readTimer = setTimeout(function () {
       if (!$('n-read')) return;
-      var mine = ++readSeq, text = $('n-text') ? $('n-text').value : '';
+      var mine = ++readSeq, dir = route.dir, text = $('n-text') ? $('n-text').value : '';
       if (!text.trim()) { drawReading(null); return; }
-      api(route.dir === 'resume' ? 'resume-read' : 'read', { text: text }).then(function (got) { if (mine === readSeq && $('n-read')) drawReading(got); }, function () {});
+      // An answer for one side of New match must not be drawn after the page has switched to the other.
+      api(dir === 'resume' ? 'resume-read' : 'read', { text: text }).then(function (got) { if (mine === readSeq && dir === route.dir && $('n-read')) drawReading(got); }, function () {});
     }, 250);
   }
   // Why the degree gate would leave a resume out, in a sentence.

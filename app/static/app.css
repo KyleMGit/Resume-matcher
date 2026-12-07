@@ -374,7 +374,7 @@ button.chip:hover { border-color: var(--exact); }
 .reading .label { margin-top: 6px; }
 .reads { display: grid; gap: 14px; }
 .reads li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; align-items: center; }
-.reads li > .sw { justify-self: center; }
+.reads li > .sw, .reads li > .coin { grid-column: 1; justify-self: center; }
 .reads b { font-weight: 600; color: var(--fg); } .reads span { grid-column: 2; font-size: 13px; color: var(--fg-3); }
 .verdict { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 4px; background: var(--card-3); font-size: 13.5px; color: var(--fg-2); }
 .verdict .coin { margin-top: 2px; } .verdict b { font-weight: 600; color: var(--fg); }
