@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 from pathlib import Path
@@ -22,6 +23,7 @@ import numpy as np
 import config
 import store
 import HardLayer.GateRules as GateRules
+import PreProcessData.PiiScrubber as PiiScrubber
 from Classes.Query import Query
 from HardLayer.ProjectGate import ProjectGate
 from HardLayer.ResumeGate import ResumeGate
@@ -43,6 +45,8 @@ HEADING = re.compile(
 # The separators ProjectTermMatcher allows between the words of one term: anything
 # that is neither a word character nor one of its segment boundaries.
 GAP = r'(?:[^\w\r\n.,;:!?|()\[\]{}–—]|_)+'
+SPACES, BLANK_LINES = re.compile(r'[ \t]+'), re.compile(r'\n{3,}')
+MAX_TRIED = 40                   # pasted resumes held in memory; the oldest is dropped first
 
 
 def clean_text(text):
@@ -53,6 +57,20 @@ def clean_text(text):
         if not heading:
             return WS.sub(' ', text).strip().lower()
         text = text[heading.end():].lstrip()
+
+
+def clean_resume(text):
+    """The cleaning clean_resumes.py applies to a resume before it is stored.
+
+    Two things differ, and both are said on the page: a person's name is not removed
+    (the stored set used counts across the whole collection to spot names), and the
+    optional spaCy pass is not run.
+    """
+    def tidy(t):
+        t = SPACES.sub(' ', t.replace('\r\n', '\n').replace('\r', '\n'))
+        return BLANK_LINES.sub('\n\n', t).strip()
+    scrubbed, removed = PiiScrubber.scrub(tidy(text or ''), use_ner=False)
+    return tidy(scrubbed).lower(), sum(removed.values())
 
 
 class NotFound(KeyError):
@@ -116,6 +134,9 @@ class Engine:
                 'terms': len(normalize_terms(record['terms'], self.normalizer)),
             }
         self.matches = {}
+        self.tried = {}              # pasted resumes, by id
+        self.tables = None           # built once by _tables()
+        self.agreement = None        # worked out once by encoder_agreement()
 
     # ------------------------------------------------------------------ collection
     def overview(self):
@@ -134,6 +155,7 @@ class Engine:
                 'model': MODEL_ID,
                 'vectors': {'resumes': len(self.resume_vectors), 'projects': len(self.project_vectors)},
                 'original_case': len(self.display),
+                'encoder': self.encoder_agreement(),
             }
 
     def list_projects(self):
@@ -250,7 +272,12 @@ class Engine:
         scores = np.clip(matrix @ vector, -1.0, 1.0)
         return {d: float(s) for d, s in zip(candidates, scores)}
 
-    def _blend(self, s, top, mode, weight):
+    def _docno(self, doc_id):
+        """A stored resume's id, or a pasted resume's own id (it has no place in the index)."""
+        return doc_id if isinstance(doc_id, str) else self.index.getDocNo(doc_id)
+
+    def _blend(self, s, top, mode, weight, extra=None):
+        """extra is a pasted resume, scored as one more member of the pool."""
         if mode not in MODES:
             raise ValueError('Unknown degree setting.')
         if not 0 <= weight <= 1:
@@ -264,7 +291,15 @@ class Engine:
         cosine = self._semantic(s['vector'], pool)
         timing['meaning_ms'] = (perf_counter() - started) * 1000
         started = perf_counter()
-        lexical_norm = normalize(bm25, include_zero=len(bm25) < len(pool))
+        size = len(pool)
+        if extra is not None and pool and ResumeGate(mode).passes(extra['assessment']):
+            size += 1
+            exact = self._extra_bm25(extra, s['terms'])
+            if exact > 0:
+                bm25[extra['id']] = exact
+            if s['vector'] is not None:
+                cosine[extra['id']] = self._extra_cosine(extra, s['vector'])
+        lexical_norm = normalize(bm25, include_zero=len(bm25) < size)
         cosine_norm = normalize(cosine)
         # An arm with zero weight is not run by the hybrid model, so its resumes
         # are not candidates. Both arms are still computed above, for display only.
@@ -276,19 +311,23 @@ class Engine:
         rows = []
         for doc_id in candidates:
             exact, meaning = lexical_norm.get(doc_id, 0.0), cosine_norm.get(doc_id, 0.0)
-            rows.append((weight * exact + (1 - weight) * meaning, self.index.getDocNo(doc_id), doc_id, exact, meaning))
+            rows.append((weight * exact + (1 - weight) * meaning, self._docno(doc_id), doc_id, exact, meaning))
+        # A stored resume's id is all digits, so a pasted one ("r-…") sorts after any it ties with.
         rows.sort(key=lambda row: (-row[0], row[1]))
         timing['blend_ms'] = (perf_counter() - started) * 1000
         return pool, bm25, cosine, rows, timing
 
-    def rank(self, subject_id, top=5, mode='allow_unknown', weight=0.25, include=None):
-        """The top results. include names one more resume to return with its true rank."""
+    def rank(self, subject_id, top=5, mode='allow_unknown', weight=0.25, include=None, extra=None):
+        """The top results. include names one more stored resume to return with its true
+        rank; extra names a pasted resume to rank as one more member of the pool."""
         with self.lock:
             s = self._subject(subject_id)
-            pool, bm25, cosine, rows, timing = self._blend(s, top, mode, weight)
+            tried = self._tried(extra) if extra else None
+            pool, bm25, cosine, rows, timing = self._blend(s, top, mode, weight, tried)
             ranked = list(enumerate(rows, 1))
             shown = ranked[:top]
             also = [entry for entry in ranked[top:] if entry[1][1] == include][:1]
+            mine = [entry for entry in ranked[top:] if entry[1][1] == extra][:1]
             postings = {t: dict(self.index.getPostingList(t)) for t in s['terms']
                         if 0 < self.index.docFreq(t) < self.index.numDocs()}
             # How the blended scores of every scored resume are spread, in 25 equal steps.
@@ -296,44 +335,222 @@ class Engine:
             for row in rows:
                 spread[min(24, max(0, int(row[0] * 25)))] += 1
             # Where each resume would stand on one part alone.
-            by_exact = {d: i for i, d in enumerate(sorted(bm25, key=lambda d: (-bm25[d], self.index.getDocNo(d))), 1)}
-            by_meaning = {d: i for i, d in enumerate(sorted(cosine, key=lambda d: (-cosine[d], self.index.getDocNo(d))), 1)}
+            by_exact = {d: i for i, d in enumerate(sorted(bm25, key=lambda d: (-bm25[d], self._docno(d))), 1)}
+            by_meaning = {d: i for i, d in enumerate(sorted(cosine, key=lambda d: (-cosine[d], self._docno(d))), 1)}
             results = []
-            for rank, (score, resume_id, doc_id, exact, meaning) in shown + also:
-                meta = self.resumes[resume_id]
-                found = [t for t, docs in postings.items() if doc_id in docs]
+            for rank, (score, resume_id, doc_id, exact, meaning) in shown + also + mine:
+                pasted = isinstance(doc_id, str)
+                assessment = tried['assessment'] if pasted else self._assessment(resume_id)
+                found = [t for t, docs in postings.items() if (t in tried['tf'] if pasted else doc_id in docs)]
                 results.append({
                     'rank': rank, 'id': resume_id, 'score': score,
                     'exact': exact, 'meaning': meaning,
                     'bm25': bm25.get(doc_id, 0.0), 'cosine': cosine.get(doc_id),
                     'exact_rank': by_exact.get(doc_id), 'meaning_rank': by_meaning.get(doc_id),
                     'found': len(found), 'top_terms': self._weigh(found, doc_id)[:3],
-                    'category': meta['category'], 'degrees': meta['degrees'], 'fields': meta['fields'],
-                    'reason': ResumeGate(mode).reason(self._assessment(resume_id)),
+                    'category': '' if pasted else self.resumes[resume_id]['category'],
+                    'degrees': assessment.get('degree_levels', []), 'fields': assessment.get('stem_fields', []),
+                    'reason': ResumeGate(mode).reason(assessment),
+                    'yours': pasted,
                 })
+            ranked_extra = tried is not None and any(row[2] == extra for row in rows)
             return {
                 'subject': s['id'], 'mode': mode, 'weight': weight, 'top': top,
                 'computational': self.project_gate.passes(s['gate']),
-                'counts': {'collection': len(self.resumes), 'pool': len(pool), 'blended': len(rows),
+                'counts': {'collection': len(self.resumes), 'pool': len(pool) + ranked_extra, 'blended': len(rows),
                            'exact': len(bm25), 'meaning': len(cosine),
                            'terms': len(s['terms']), 'terms_in_resumes': len(postings)},
                 'timing': {k: round(v, 2) for k, v in timing.items()},
                 'spread': spread, 'best_cosine': max(cosine.values()) if cosine else None,
                 'results': results[:len(shown)],
                 'also': results[len(shown)] if also else None,
+                'mine': results[-1] if mine else None,
+                # Why a pasted resume asked for is not in the list at all, if it is not.
+                'mine_out': None if tried is None or ranked_extra else ResumeGate(mode).reason(tried['assessment']),
             }
 
     def _assessment(self, resume_id):
         return store._resume_store().get(resume_id).get('hard_layer', {})
 
+    # -------------------------------------------------------------- pasted resumes
+    def _tried(self, resume_id):
+        if resume_id not in self.tried:
+            raise NotFound(resume_id)
+        return self.tried[resume_id]
+
+    def encoder_agreement(self):
+        """Cosine between one stored project vector and the same abstract encoded on this machine.
+
+        The stored vectors were made on an Intel-type processor. The 8-bit model gives noticeably
+        different numbers on other processors (about 0.8 on Apple silicon against 0.99), and then
+        pasted text scores low on meaning against stored vectors. Worked out once, then kept.
+        """
+        with self.lock:
+            if self.agreement is None:
+                project_id = next(p for p, meta in self.projects.items() if meta['computational'] and p in self.project_vectors)
+                live = self.encoder.encode([store.get_project_abstract(project_id)], is_query=True)[0]
+                self.agreement = float(live @ self.project_vectors[project_id])
+            return self.agreement
+
+    def _extra_bm25(self, extra, terms):
+        """BM25RetrievalModel's score for a resume that is not in the index. Collection
+        counts (how many resumes hold a term, the average length) stay those of the index."""
+        n, average = self.index.numDocs(), self.index.avgDocLength()
+        length_weight = (1 - self.bm25.b) + self.bm25.b * extra['length'] / average
+        score = 0.0
+        for term in dict.fromkeys(terms):
+            tf, df = extra['tf'].get(term, 0), self.index.docFreq(term)
+            if not tf or df == 0 or df == n:
+                continue
+            score += math.log(n / df) * ((self.bm25.k1 + 1) * tf / (self.bm25.k1 * length_weight + tf))
+        return score
+
+    def _extra_cosine(self, extra, vector):
+        return float(np.clip(extra['vector'] @ vector, -1.0, 1.0))
+
+    def _reading(self, assessment, tf, length, removed):
+        return {
+            'degrees': assessment.get('degree_levels', []), 'degrees_any': assessment.get('degree_levels_any', []),
+            'fields': assessment.get('stem_fields', []), 'scope': assessment.get('scope', ''),
+            'reasons': {mode: ResumeGate(mode).reason(assessment) for mode in MODES},
+            'passes': {mode: ResumeGate(mode).passes(assessment) for mode in MODES},
+            'terms': len(tf), 'words': length, 'removed': removed,
+        }
+
+    def read_resume(self, text):
+        """What the degree gate and the term scan find in a resume. Nothing is encoded or kept."""
+        cleaned, removed = clean_resume(text)
+        if not cleaned:
+            return {'empty': True}
+        with self.lock:
+            found, length = self.matcher.scan(cleaned)
+            return self._reading(GateRules.assess_resume(cleaned), set(found), length, removed)
+
+    def add_resume(self, text):
+        """Read a pasted resume the way a stored one was read, and encode it. Held in memory only."""
+        cleaned, removed = clean_resume(text)
+        if not cleaned:
+            raise ValueError('The resume is empty.')
+        resume_id = 'r-' + hashlib.sha256(cleaned.encode('utf-8')).hexdigest()[:10]
+        with self.lock:
+            if resume_id not in self.tried:
+                started = perf_counter()
+                found, length = self.matcher.scan(cleaned)
+                tf = {}
+                for term in found:
+                    tf[term] = tf.get(term, 0) + 1
+                assessment = GateRules.assess_resume(cleaned)
+                read_ms = (perf_counter() - started) * 1000
+                started = perf_counter()
+                # build_embeddings.py encodes a resume as a document, with the removal markers taken out.
+                vector = self.encoder.encode([PLACEHOLDER.sub(' ', cleaned).strip()], is_query=False)[0]
+                encode_ms = (perf_counter() - started) * 1000
+                while len(self.tried) >= MAX_TRIED:
+                    self.tried.pop(next(iter(self.tried)))
+                self.tried[resume_id] = {
+                    'id': resume_id, 'text': cleaned, 'tf': tf, 'length': length, 'vector': vector,
+                    'assessment': assessment, 'removed': removed,
+                    'timing': {'read_ms': round(read_ms, 1), 'encode_ms': round(encode_ms)},
+                }
+            return {'id': resume_id}
+
+    def remove_resume(self, resume_id):
+        with self.lock:
+            self.tried.pop(resume_id, None)
+
+    def _tables(self):
+        """Each eligible resume's two raw scores for each computational project, worked out
+        once with the same two calls rank() makes, so fit() can place a pasted resume in
+        every project's list at once."""
+        if self.tables is None:
+            docs = sorted(set().union(*self.pools.values()))
+            projects = [p for p, meta in self.projects.items() if meta['computational']]
+            exact = np.zeros((len(docs), len(projects)))
+            meaning = np.full((len(docs), len(projects)), np.nan)
+            row, everyone, terms = {d: i for i, d in enumerate(docs)}, frozenset(docs), []
+            for column, project_id in enumerate(projects):
+                with self.lock:
+                    s = self._subject(project_id)
+                    terms.append(s['terms'])
+                    for doc_id, score in self._lexical(s['terms'], everyone).items():
+                        exact[row[doc_id], column] = score
+                    for doc_id, score in self._semantic(s['vector'], everyone).items():
+                        meaning[row[doc_id], column] = score
+            masks = {mode: np.array([d in self.pools[mode] for d in docs]) for mode in MODES}
+            with self.lock:
+                self.tables = {'projects': projects, 'terms': terms, 'exact': exact, 'meaning': meaning, 'masks': masks}
+        return self.tables
+
+    def fit(self, resume_id, top=5, mode='allow_unknown', weight=0.25):
+        """Where a pasted resume would rank in every computational project's list, best first.
+        The arithmetic is _blend()'s, done for all projects at once; app/check.py compares the two."""
+        if mode not in MODES:
+            raise ValueError('Unknown degree setting.')
+        if not 0 <= weight <= 1:
+            raise ValueError('The mix must be between 0 and 1.')
+        tables = self._tables()
+        with self.lock:
+            tried = self._tried(resume_id)
+            reading = self._reading(tried['assessment'], tried['tf'], tried['length'], tried['removed'])
+            out = {'id': resume_id, 'mode': mode, 'weight': weight, 'top': top, 'reading': reading,
+                   'timing': tried['timing'], 'projects': len(tables['projects']), 'results': [], 'counts': None}
+            if not reading['passes'][mode]:
+                return out
+            started = perf_counter()
+            mask = tables['masks'][mode]
+            exact, meaning = tables['exact'][mask], tables['meaning'][mask]
+            mine_exact = np.array([self._extra_bm25(tried, terms) for terms in tables['terms']])
+            mine_meaning = np.array([np.nan if self.project_vectors.get(p) is None else self._extra_cosine(tried, self.project_vectors[p])
+                                     for p in tables['projects']])
+            size = exact.shape[0] + 1
+            with np.errstate(invalid='ignore', divide='ignore'):
+                # Exact terms: from zero when some resume shares no term, else from the lowest score.
+                scored = (exact > 0).sum(axis=0) + (mine_exact > 0)
+                low = np.where(scored < size, 0.0, np.minimum(np.where(exact > 0, exact, np.inf).min(axis=0), np.where(mine_exact > 0, mine_exact, np.inf)))
+                width = np.maximum(exact.max(axis=0), mine_exact) - low
+                exact_norm = np.where((width > 0) & (exact > 0), (exact - low) / width, 0.0)
+                mine_exact_norm = np.where((width > 0) & (mine_exact > 0), (mine_exact - low) / width, 0.0)
+                # Meaning: between the least and the most similar resume.
+                low = np.fmin(np.nanmin(meaning, axis=0), mine_meaning)
+                width = np.fmax(np.nanmax(meaning, axis=0), mine_meaning) - low
+                meaning_norm = np.where((width > 0) & ~np.isnan(meaning), (meaning - low) / width, 0.0)
+                mine_meaning_norm = np.where((width > 0) & ~np.isnan(mine_meaning), (mine_meaning - low) / width, 0.0)
+            score = weight * exact_norm + (1 - weight) * meaning_norm
+            mine = weight * mine_exact_norm + (1 - weight) * mine_meaning_norm
+            # The arms with zero weight add no candidates, as in _blend().
+            listed = np.zeros(exact.shape, dtype=bool)
+            mine_listed = np.zeros(mine.shape, dtype=bool)
+            if weight > 0:
+                listed |= exact > 0
+                mine_listed |= mine_exact > 0
+            if weight < 1:
+                listed |= ~np.isnan(meaning)
+                mine_listed |= ~np.isnan(mine_meaning)
+            rank = 1 + (listed & (score >= mine)).sum(axis=0)
+            order = sorted((i for i in range(len(rank)) if mine_listed[i]), key=lambda i: (rank[i], -mine[i], tables['projects'][i]))
+            for i in order[:top]:
+                project = self.projects[tables['projects'][i]]
+                usable = [t for t in tables['terms'][i] if t in tried['tf'] and 0 < self.index.docFreq(t) < self.index.numDocs()]
+                out['results'].append({
+                    'id': project['id'], 'title': project['title'], 'dept': project['dept'], 'agency': project['agency'],
+                    'rank': int(rank[i]), 'score': float(mine[i]), 'exact': float(mine_exact_norm[i]), 'meaning': float(mine_meaning_norm[i]),
+                    'found': len(usable), 'top_terms': [w['term'] for w in self._weigh(usable, resume_id)[:3]],
+                })
+            ranks = rank[mine_listed]
+            out['counts'] = {'pool': size, 'listed': int(mine_listed.sum()), 'first': int((ranks == 1).sum()),
+                             'top5': int((ranks <= 5).sum()), 'top20': int((ranks <= 20).sum())}
+            out['timing'] = dict(tried['timing'], fit_ms=round((perf_counter() - started) * 1000))
+            return out
+
     def _weigh(self, terms, doc_id):
         """Each found term with its share of this resume's BM25 score, largest first."""
-        import math
+        pasted = self.tried[doc_id] if isinstance(doc_id, str) else None
         n, average = self.index.numDocs(), self.index.avgDocLength()
-        length_weight = (1 - self.bm25.b) + self.bm25.b * self.index.docLength(doc_id) / average
+        length = pasted['length'] if pasted else self.index.docLength(doc_id)
+        length_weight = (1 - self.bm25.b) + self.bm25.b * length / average
         weighed = []
         for term in terms:
-            tf = dict(self.index.getPostingList(term)).get(doc_id, 0)
+            tf = pasted['tf'].get(term, 0) if pasted else dict(self.index.getPostingList(term)).get(doc_id, 0)
             idf = math.log(n / self.index.docFreq(term))
             part = idf * ((self.bm25.k1 + 1) * tf / (self.bm25.k1 * length_weight + tf))
             weighed.append({'term': term, 'times': tf, 'in_resumes': self.index.docFreq(term), 'weight': part})
@@ -344,17 +561,24 @@ class Engine:
     def resume(self, resume_id, subject_id=None, mode='allow_unknown'):
         """One resume, with what the system read in it for this subject."""
         with self.lock:
-            if resume_id not in self.resumes:
+            pasted = self.tried.get(resume_id)
+            if pasted is None and resume_id not in self.resumes:
                 raise NotFound(resume_id)
-            record = store._resume_store().get(resume_id)
-            text = record['text']
-            doc_id = self.index.getDocId(resume_id)
-            assessment = record.get('hard_layer', {})
+            if pasted:
+                text, doc_id, assessment = pasted['text'], resume_id, pasted['assessment']
+            else:
+                record = store._resume_store().get(resume_id)
+                text = record['text']
+                doc_id = self.index.getDocId(resume_id)
+                assessment = record.get('hard_layer', {})
             found, missing = [], []
             if subject_id:
                 s = self._subject(subject_id)
-                present = [t for t in s['terms'] if doc_id in dict(self.index.getPostingList(t))]
-                found = self._weigh([t for t in present if self.index.docFreq(t) < self.index.numDocs()], doc_id)
+                if pasted:
+                    present = [t for t in s['terms'] if t in pasted['tf']]
+                else:
+                    present = [t for t in s['terms'] if doc_id in dict(self.index.getPostingList(t))]
+                found = self._weigh([t for t in present if 0 < self.index.docFreq(t) < self.index.numDocs()], doc_id)
                 missing = [t for t in s['terms'] if t not in present]
             spans = []
             for number, item in enumerate(found):
@@ -374,8 +598,9 @@ class Engine:
                 'removed': [[m.start(), m.end()] for m in PLACEHOLDER.finditer(text)],
                 'education': list(education) if education else None,
                 'found': found, 'missing': missing,
-                'category': self.resumes[resume_id]['category'],
-                'words': self.index.docLength(doc_id),
+                'category': '' if pasted else self.resumes[resume_id]['category'],
+                'words': pasted['length'] if pasted else self.index.docLength(doc_id),
+                'yours': bool(pasted),
                 'gate': {
                     'reason': ResumeGate(mode).reason(assessment),
                     'degrees': assessment.get('degree_levels', []),

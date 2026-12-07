@@ -1,8 +1,8 @@
 // Screenshots of every page of the real app, resume text masked (?redact). Usage: node shots.js <prefix>
 const { spawn } = require('child_process');
 const fs = require('fs');
-const S = __dirname, EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BASE = 'http://127.0.0.1:8765/?redact', PRE = process.argv[2] || 's';
+const S = __dirname, EDGE = process.env.RM_BROWSER || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
+const BASE = (process.env.RM_BASE || 'http://127.0.0.1:8765') + '/?redact', PRE = process.argv[2] || 's';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=9334', '--user-data-dir=' + S + '/edgeprof3', 'about:blank'], { stdio: 'ignore' });

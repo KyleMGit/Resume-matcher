@@ -14,8 +14,10 @@ From the repository root, with `data/`, `models/` and `.venv` in place (they are
 
     .venv\Scripts\python.exe -B -m app.server            # http://127.0.0.1:8765/
     .venv\Scripts\python.exe -B -m app.check             # top five identical to HybridRetrievalModel, all 1,116 projects
-    node app\tests\drive.js                              # 43 interaction checks in headless Edge; exit 0 = all pass
+    node app\tests\drive.js                              # 47 interaction checks in headless Edge; exit 0 = all pass
     node app\tests\shots.js <folder>                     # 19 redacted screenshots + visible-word count per page
+
+On Ben's Mac (set up 2026-12-07) use `.venv-x86/bin/python` in place of `.venv\Scripts\python.exe`: see "Encoder and processor" below. Port 8765 is taken there by another program, so add `--port 8792` and run the tests with `RM_BASE=http://127.0.0.1:8792`. The tests find Chrome on a Mac; `RM_BROWSER` names another browser.
 
 The test scripts need the server running and Node 22+. They leave pasted descriptions in server memory, so restart the server afterwards. If `app/cache/display.json` is missing, titles show in cleaned lower case; `python -B -m app.fetch_display` rebuilds it from the public NIH API.
 
@@ -47,13 +49,16 @@ The test scripts need the server running and Node 22+. They leave pasted descrip
 
 ## State of the work
 
-Done and verified (43 checks pass, rankings identical to Kyle's model):
+Done and verified (47 checks pass, rankings identical to Kyle's model):
+- **Paste a resume** (2026-12-07). New match has two directions: "Work that needs people" and "A resume to place" (`#/new/resume`). A pasted resume is cleaned and gated as stored ones were, encoded, and placed in every computational project's list (`#/fit/<id>`, `Engine.fit`). Opening a row shows it inside that project's ranked list with the same "Why" block (`rank(..., extra=id)`). `app.check` proves the two agree for all 1,116 projects. Four invented example resumes are in `app.js` (`RESUMES`). Held in memory only, 40 at most.
+- **Demo flow** (2026-12-07): `app/DEMO.md`, walked three times by script with identical numbers.
 - Projects list, project page with the five-step strip and "Looking for" row, ranked list, shortlist, New match with live reading, How it ranks with the nDCG chart.
 - Resume page: "Why it ranked Nth of 781" (eligible, meaning, exact terms, each with rank on that part alone and its contribution), then the evidence.
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The Docker image has never been built. The hosted app has never been used in a browser over HTTPS.
+- The Docker image has never been built. The hosted app has never been used in a browser over HTTPS. `fly.toml` was written by hand and has not been run through `fly`.
+- Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
 ## Open decisions (Ben's)
@@ -64,9 +69,15 @@ Not verified:
 
 ## Next work Ben has asked about
 
-- **Try a resume live.** Paste a resume, see how the gate reads it (degree found or not), embed it on the spot, and show where it would rank for a project, or which projects it suits best. Not built. Measured embedding time on Ben's laptop: 17 ms for 60 words, 307 ms for 800 words, 3.7 s for 3,000 words, so it is feasible live. Needs: an engine method that cleans the text the way stored resumes were cleaned without calling Kyle's build scripts, runs `GateRules` on it, encodes it as a document, and scores it against the project vectors; a page for it; and the same privacy note as pasted descriptions (held in memory, visible to everyone signed in).
+- **Try a resume live.** Built 2026-12-07 as a full rough draft; Ben has not yet looked at it. Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), and a pasted resume cannot be kept on the shortlist.
 - **Interactive UI session.** Ben wants to iterate together: he clicks around and reports what is off. Start by asking whether the "Why" block answers his question and which layout he prefers.
 - **Optional:** per-person shortlists and pasted descriptions in a SQLite file on the host. A database is otherwise not needed at this size.
+
+## Encoder and processor
+
+The 8-bit ModernBERT model does not give the same numbers on every processor. Measured on Ben's Mac (M4 Max) on 2026-12-07 by re-encoding ten stored resumes: an Apple-silicon Python gives vectors with cosine 0.74 to 0.81 to the stored ones, and their similarity to projects falls from about 0.40 to about 0.21. Under Intel emulation (`.venv-x86`, an x86-64 Python run through Rosetta) the same test gives 0.99. Ben's Windows laptop gave 0.99 on 2026-12-06.
+
+Stored rankings do not depend on this. Anything encoded live does: on a mismatched machine a pasted description or resume scores low on meaning. `Engine.encoder_agreement()` measures it at start-up, the server prints it, and New match shows a notice when it is under 0.95. Check that line on any new machine or host before trusting pasted text there.
 
 ## Things that bit this session
 

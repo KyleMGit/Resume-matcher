@@ -69,6 +69,38 @@ def main():
     print(f'resume detail: {len(detail["found"])} terms found, {len(detail["spans"])} highlights, '
           f'education section {"found" if detail["education"] else "not found"}')
 
+    # 5. A pasted resume (an invented one): its rank in every project's list, worked out for
+    #    all projects at once by fit(), is the rank the project page gives it.
+    pasted = engine.add_resume(INVENTED)['id']
+    for mode, weight in (('allow_unknown', 0.25), ('strict', 0.5), ('allow_unknown', 1.0), ('allow_unknown', 0.0)):
+        fit = engine.fit(pasted, len(ids), mode, weight)
+        rows = fit['results'] if weight == 0.25 else fit['results'][::20]
+        for row in rows:
+            ranked = engine.rank(row['id'], 5, mode, weight, extra=pasted)
+            mine = next(r for r in ranked['results'] + [ranked['mine']] if r and r['yours'])
+            assert mine['rank'] == row['rank'] and abs(mine['score'] - row['score']) < 1e-6, (row['id'], mode, weight)
+        print(f'pasted resume, {mode}, weight {weight}: rank in {len(rows)} project lists equals the project page; '
+              f'top five for {fit["counts"]["top5"]}')
+    stopped = engine.fit(engine.add_resume(INVENTED.replace('Science, Information Science', 'Arts, Marketing'))['id'])
+    assert stopped['counts'] is None and not stopped['reading']['passes']['allow_unknown']
+    print('a pasted resume with a degree outside computing is stopped at the degree gate')
+    print(f'this machine\'s encoder against the stored vectors: {engine.encoder_agreement():.3f} (about 0.99 where it matches)')
+
+
+INVENTED = """Graduate Student Researcher
+
+Education
+Master of Science, Information Science, 2027
+
+Experience
+Research assistant in biomedical informatics. Built a natural language processing pipeline over
+clinical notes in electronic health records, trained machine learning classifiers in Python,
+and wrote SQL for a clinical research database used by a longitudinal cohort study.
+
+Skills
+Python, R, SQL, machine learning, statistics, data visualization
+"""
+
 
 if __name__ == '__main__':
     main()

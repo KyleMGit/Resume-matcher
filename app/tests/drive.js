@@ -1,8 +1,8 @@
 // Drives the real app in headless Edge over the DevTools protocol. Resume text is masked (?redact).
 const { spawn } = require('child_process');
 const fs = require('fs');
-const S = __dirname, EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BASE = 'http://127.0.0.1:8765/?redact';
+const S = __dirname, EDGE = process.env.RM_BROWSER || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
+const BASE = (process.env.RM_BASE || 'http://127.0.0.1:8765') + '/?redact';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [], errors = [];
 const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  [' + extra + ']' : '')); };
@@ -98,6 +98,15 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   await go('#/new'); await until('document.getElementById("n-go")'); await click('[data-eg="3"]'); await click('#n-go');
   ok('café text is stopped at the gate', await until('document.querySelector("#pane-brief") && /Nothing was ranked/.test(document.querySelector("#pane-brief").textContent)', 20000));
   await shot('cafe');
+  // A pasted resume (the examples are invented): read, placed in every project's list, opened inside one.
+  await go('#/new/resume'); await until('document.getElementById("n-go")'); await click('[data-eg="0"]');
+  ok('a pasted resume is read as it is written', await until('/Passes the degree gate/.test((document.querySelector(".verdict")||{}).textContent||"")'));
+  await click('#n-go');
+  ok('it is placed in the project lists', await until('/#\\/fit\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll("#fbody .ledger tbody tr").length === 5', 30000), await ev('(document.querySelector(".fit__sum")||{}).textContent'));
+  await shot('fit'); await click('#fbody .ledger tbody tr');
+  ok('it opens inside a project list at its own rank', await until('document.querySelector("#pane-sheet") && document.querySelector(".cand[data-on] .pill") && /of 782/.test(document.querySelector(".why__head").textContent)', 20000));
+  await go('#/new/resume'); await until('document.getElementById("n-go")'); await click('[data-eg="2"]'); await click('#n-go');
+  ok('a degree outside computing is stopped at the degree gate', await until('/not ranked for any project/.test((document.getElementById("fbody")||{}).textContent||"")', 20000));
   await go('#/p/does-not-exist'); ok('missing project page', await until('/Project not found/.test(document.getElementById("stage").textContent)'));
   await go('#/how'); ok('how it ranks', await until('document.querySelectorAll(".hstep").length === 5 && document.querySelectorAll(".nbar").length === 5'));
   await go('#/'); await until('document.querySelectorAll(".ledger").length === 2'); await shot('projects');

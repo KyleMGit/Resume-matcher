@@ -81,3 +81,13 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 - The resume page now opens with "Why it ranked Nth of 781": eligible (degree gate), meaning (rank on meaning alone, contribution), exact terms (terms found, the heaviest three, rank on exact terms alone, contribution).
 - Checked against the slides (2026-12-06). Mismatches to settle with the team: the slide says scores are normalised as score / max, but HybridRetrievalModel uses min-max for cosine (BM25 is from zero); the slide's "39 of 40 degree matches correct" is not in the app; New match offers uses beyond the slides' SCI-students-to-Pitt-NIH-research use case.
 - Hosting on a public page is undecided: the real resume text may not be published (TECHNICAL_REFERENCE). A public build would have to withhold or mask resume text, or sit behind a login.
+
+## 1d. Done on 2026-12-07, on Ben's Mac
+
+- Paste a resume: read, gated, encoded and placed in every project's list, then opened inside one. Details in `HANDOFF.md`. 47 scripted checks pass.
+- Demo flow written and walked: `DEMO.md`.
+- The language model encodes text differently on Apple silicon; the app now measures this at start-up and says so on New match. See `HANDOFF.md`, "Encoder and processor".
+- [ ] Ben has not yet looked at the paste-a-resume pages. They are a first full draft.
+- [ ] A pasted resume keeps the person's name. Decide whether that matters behind a password.
+- [x] `app/tests/` fills with browser profiles (`edgeprof*`) and screenshots when the tests run. `Dockerfile.dockerignore` now keeps the folder out of the image.
+- [ ] The earlier check line "pasted copy, meaning only, same top 5: False" still prints False with a 0.99 encoder. It was already listed above as "live encoding is close, not identical".

@@ -67,10 +67,13 @@ def load():
     global ENGINE
     try:
         ENGINE = Engine()
+        # Loads the encoder, so the first pasted text is not the slow one, and measures whether
+        # this machine's encoder agrees with the stored vectors (the page says so when it does not).
+        agreement = ENGINE.encoder_agreement()
+        print(f'Encoder against the stored vectors on this machine: {agreement:.3f}', flush=True)
         READY.set()
-        # Load the encoder now so the first pasted description is not the slow one.
-        with ENGINE.lock:
-            ENGINE.encoder.encode(['warm up'], is_query=True)
+        # The scores a pasted resume is placed against, so the first one does not wait for them.
+        ENGINE._tables()
     except Exception as exc:        # shown to the person on the page, not swallowed
         FAILED.append(f'{type(exc).__name__}: {exc}')
         traceback.print_exc()
@@ -197,7 +200,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ENGINE.subject(get('id')))
             if name == 'rank':
                 return self.send_json(ENGINE.rank(get('id'), max(1, min(50, int(get('top', 5)))),
-                                                  get('mode', 'allow_unknown'), float(get('w', 0.25)), get('include')))
+                                                  get('mode', 'allow_unknown'), float(get('w', 0.25)), get('include'), get('extra')))
+            if name == 'fit':
+                return self.send_json(ENGINE.fit(get('id'), max(1, min(50, int(get('top', 5)))),
+                                                 get('mode', 'allow_unknown'), float(get('w', 0.25))))
+            if name == 'resume-read' and body is not None:
+                return self.send_json(ENGINE.read_resume(str(body.get('text', ''))))
+            if name == 'resume-add' and body is not None:
+                return self.send_json(ENGINE.add_resume(str(body.get('text', ''))))
+            if name == 'resume-remove' and body is not None:
+                ENGINE.remove_resume(str(body.get('id', '')))
+                return self.send_json({})
             if name == 'resume':
                 return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
             if name == 'match' and body is not None:

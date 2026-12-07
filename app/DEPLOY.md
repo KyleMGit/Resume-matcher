@@ -30,6 +30,23 @@ Health check path: `/healthz`.
 3. From the project root: `docker build -f app/Dockerfile -t resume-matcher .`, then deploy with the host's own command.
 4. Point the domain at the host (it will give you a CNAME or A record) and add the name to `RM_HOSTS`.
 5. Open the address, sign in, open a project.
+6. Read the host's log for `Encoder against the stored vectors on this machine`. About 0.99 means pasted
+   descriptions and resumes are scored fairly. Much lower means this host's processor encodes text differently
+   (`HANDOFF.md`, "Encoder and processor"): stored rankings are still right, pasted text is not, and the New match
+   page says so. Try another machine size or region.
+
+## On Fly.io, without a domain
+
+`fly.toml` at the project root holds the settings (written by hand on 2026-12-07 and not yet run). Fly gives the
+app an HTTPS address of its own, so the domain can wait.
+
+    fly auth login
+    fly apps create <name>                      # then put the same name in fly.toml
+    fly secrets set RM_PASSWORD=<12 or more characters> RM_HOSTS=<name>.fly.dev
+    fly deploy
+    fly logs                                    # step 6 above
+
+The image is built on Fly from the upload and kept in Fly's registry for the app, which is private.
 
 ## Try the hosted mode on this computer
 

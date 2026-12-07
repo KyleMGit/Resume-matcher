@@ -46,3 +46,14 @@ Do not rebuild the data with the cleaning scripts instead of using the bundle: t
 
 On macOS or Linux, do the same by hand: unzip the bundle at the repository root, `python -m venv .venv`,
 `.venv/bin/pip install -r requirements.txt`, `.venv/bin/python -B -m app.check`, `.venv/bin/python -B -m app.server`.
+
+## On a Mac with Apple silicon
+
+The language model gives different numbers on Apple silicon, so pasted text scores low on meaning there
+(`HANDOFF.md`, "Encoder and processor"). Run the app through Intel emulation instead:
+
+    uv python install cpython-3.12-macos-x86_64-none
+    "$(uv python find cpython-3.12-macos-x86_64-none)" -m venv .venv-x86
+    .venv-x86/bin/pip install --only-binary=:all: -r requirements.txt
+    .venv-x86/bin/python -B -m app.check          # last line should read about 0.99
+    .venv-x86/bin/python -B -m app.server

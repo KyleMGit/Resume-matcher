@@ -35,6 +35,13 @@
     ['Try work outside computing', 'A café shift lead, which the gate stops', 'Lead the morning shift at a busy neighbourhood café. You will open the shop, manage a team of four baristas, handle cash, order stock and keep customers happy.'],
     ['Find a collaborator', 'Someone for a longitudinal cohort study', 'We are looking for a collaborator on a longitudinal cohort study. The work needs survival analysis and mixed-effects regression, data management for a clinical research database, and natural language processing of clinical notes from electronic health records.']
   ];
+  // Invented resumes, none of a real person. The third shows the degree gate saying no.
+  var RESUMES = [
+    ['Information science student', 'A master’s student who works with clinical data', 'Graduate Student Researcher\n\nSummary\nMaster\'s student in information science with two years of experience building data pipelines and machine learning models on clinical data.\n\nEducation\nMaster of Science, Information Science, University of Pittsburgh, expected 2027\nBachelor of Science, Computer Science, Penn State University, 2024\n\nExperience\nResearch Assistant, Department of Biomedical Informatics, 2025 to present\nBuilt a natural language processing pipeline that extracts medication mentions from clinical notes in electronic health records. Trained and evaluated deep learning and random forest classifiers in Python. Wrote SQL queries against a clinical research database and automated data management for a longitudinal cohort study.\n\nData Engineering Intern, regional health system, summer 2024\nDeveloped reproducible data pipelines and dashboards for patient outcomes. Ran regression analysis and survival analysis on registry data with R.\n\nSkills\nPython, R, SQL, machine learning, natural language processing, statistics, data visualization, Git, Linux, cloud computing'],
+    ['Bioinformatics PhD student', 'A doctoral candidate in computational genomics', 'Doctoral Candidate\n\nEducation\nPhD, Bioinformatics, University of Pittsburgh, in progress\nBachelor of Science, Biology, minor in Statistics, 2021\n\nResearch Experience\nGraduate Researcher, computational genomics laboratory, 2021 to present\nAnalysed single-cell RNA-seq and proteomics data from tumor samples. Built bioinformatics analysis pipelines for differential gene expression, sequence alignment and quality control on a high performance computing cluster. Developed statistical models of gene expression and applied machine learning to predict treatment response. Trained a deep learning model for image analysis of histology slides.\n\nTeaching Assistant, introduction to biostatistics, 2022\n\nSkills\nR, Python, Bioconductor, Nextflow, genomics, proteomics, statistics, algorithms, data visualization'],
+    ['Marketing graduate', 'A degree outside computing, which the gate stops', 'Marketing Coordinator\n\nSummary\nCreative marketing coordinator with four years of experience in brand campaigns, social media and event planning.\n\nEducation\nBachelor of Arts, Marketing, Ohio University, 2020\n\nExperience\nMarketing Coordinator, consumer goods company, 2020 to present\nPlanned and ran seasonal brand campaigns across social media and email. Managed relationships with agencies and vendors, tracked campaign budgets, and reported engagement data to the sales team. Worked with the engineering team on the product launch website.\n\nSkills\nCopywriting, social media, event planning, Excel, customer relationships'],
+    ['No degree stated', 'A self-taught developer, included unless you leave these out', 'Software Developer\n\nSummary\nSelf-taught developer with six years of experience building web applications and data tools.\n\nExperience\nSoftware Developer, logistics startup, 2020 to present\nBuilt the backend services and database for a shipment tracking product in Python and SQL. Wrote data pipelines that clean and load sensor time-series data, and a dashboard for data visualization. Added a machine learning model that predicts delivery delays.\n\nFreelance Web Developer, 2018 to 2020\nDesigned and built websites and small web applications for local businesses.\n\nSkills\nPython, JavaScript, SQL, software engineering, databases, machine learning, Linux, Git']
+  ];
   var NDCG = [['Exact terms only', 0.5738, 1], ['Meaning only', 0.6766, 0], ['Blend 50 / 50', 0.6890, 0.5], ['Blend 25 / 75', 0.7199, 0.25]];
   var DEGREE = { doctorate: 'Doctorate', masters: 'Master’s', bachelors: 'Bachelor’s', associates: 'Associate degree' };
   var REDACT = /[?&]redact\b/.test(location.search);   // test renders: resume text shown as x's
@@ -137,7 +144,8 @@
   function parse() {
     var parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     if (parts[0] === 'p' && parts[1]) return { view: 'work', id: parts[1], rid: parts[2] === 'r' ? parts[3] : null };
-    if (parts[0] === 'new') return { view: 'new' };
+    if (parts[0] === 'new') return { view: 'new', dir: parts[1] === 'resume' ? 'resume' : 'work' };
+    if (parts[0] === 'fit' && parts[1]) return { view: 'fit', id: parts[1] };
     if (parts[0] === 'shortlist') return { view: 'short' };
     if (parts[0] === 'how') return { view: 'how' };
     return { view: 'projects' };
@@ -159,11 +167,11 @@
     var next = parse(), prev = route;
     route = next;
     if (next.view === 'work' && prev.view === 'work' && prev.id === next.id && W && W.rank) { drawRail(); showPane(next.rid); return; }
-    var depth = { projects: 0, short: 0, how: 0, new: 0, work: 1 };
+    var depth = { projects: 0, short: 0, how: 0, new: 0, fit: 1, work: 1 };
     var dx = (depth[next.view] - (depth[prev.view] || 0)) * 16;
     swap($('stage'), dx, dx ? 0 : 8, function () {
       W = null;
-      ({ projects: drawProjects, work: drawWork, new: drawNew, short: drawShort, how: drawHow })[next.view]();
+      ({ projects: drawProjects, work: drawWork, new: drawNew, fit: drawFit, short: drawShort, how: drawHow })[next.view]();
       drawRail();
       $('stage').scrollTop = 0;
     });
@@ -226,8 +234,9 @@
   /* ---------- workspace ---------- */
   function drawWork() {
     var id = route.id;
-    W = { id: id, tab: 'evidence' };
-    $('stage').innerHTML = '<div class="page page--fill" id="work"><div class="whead"><a class="back" href="#/">' + svg('back') + 'Projects</a><div id="whead"><div style="margin-top:14px;max-width:560px"><i class="sk" style="height:22px"></i></div></div>' +
+    // A pasted resume opened from its own page is ranked here as one more member of the pool.
+    W = { id: id, tab: 'evidence', extra: /^r-/.test(route.rid || '') ? route.rid : null };
+    $('stage').innerHTML = '<div class="page page--fill" id="work"><div class="whead">' + (W.extra ? '<a class="back" href="#/fit/' + encodeURIComponent(W.extra) + '">' + svg('back') + 'Your resume</a>' : '<a class="back" href="#/">' + svg('back') + 'Projects</a>') + '<div id="whead"><div style="margin-top:14px;max-width:560px"><i class="sk" style="height:22px"></i></div></div>' +
       '<div class="run" id="run"></div>' +
       '<div class="adjust" id="adjust" hidden><div class="ctl"><span class="label">Resumes with no degree stated</span>' + slant('mode', [['allow_unknown', 'Include'], ['strict', 'Leave out']], S.prefs.mode, 'Resumes with no degree stated') + '</div>' +
         '<div class="ctl"><span class="label">Score mix, exact terms to meaning</span>' + slant('w', MIXES, S.prefs.w, 'Score mix: exact terms to meaning') + '</div></div></div>' +
@@ -241,11 +250,15 @@
       showPane(route.rid, true);
     }).catch(function (e) {
       if (!W || W.id !== id) return;
+      // A pasted resume from before the app restarted: open the project without it.
+      if (e.missing && W.extra) { location.replace(href(id)); return; }
       $('work').innerHTML = '<div class="whead"><a class="back" href="#/">' + svg('back') + 'Projects</a><div style="margin-top:16px">' +
         (e.missing ? '<h1 class="h1 h1--long">Project not found</h1><p class="meta">It may be a pasted description from before the app was restarted. <a class="link" href="#/">Back to projects</a></p>' : failure(e, true)) + '</div></div>';
     });
   }
-  function rankRequest(id, include) { return api('rank?id=' + encodeURIComponent(id) + '&top=' + S.prefs.top + '&mode=' + S.prefs.mode + '&w=' + S.prefs.w + (include ? '&include=' + encodeURIComponent(include) : '')); }
+  function rankRequest(id, include) { return api('rank?id=' + encodeURIComponent(id) + '&top=' + S.prefs.top + '&mode=' + S.prefs.mode + '&w=' + S.prefs.w + (include && !/^r-/.test(include) ? '&include=' + encodeURIComponent(include) : '') + (W && W.id === id && W.extra ? '&extra=' + encodeURIComponent(W.extra) : '')); }
+  // Every resume the list holds: the ones shown, then any opened or pasted one that ranks below them.
+  function rows() { return W.rank.results.concat(W.rank.also || [], W.rank.mine || []); }
   function drawHead() {
     var s = W.subject;
     var meta = s.yours ? 'Your description' : [s.agency, s.dept && s.dept !== 'Miscellaneous' ? s.dept : ''].filter(Boolean).map(esc).join(', ');
@@ -271,15 +284,15 @@
   function candHTML(r) {
     var w = W.rank.weight;
     return '<li class="cand" data-id="' + esc(r.id) + '"' + (W.rid === r.id ? ' data-on' : '') + '><span class="cand__rank">' + r.rank + '</span>' +
-      '<div class="cand__body"><span class="cand__title' + (r.degrees && r.degrees.length ? '' : ' cand__title--none') + '">' + esc(degreeLine(r)) + '</span>' +
+      '<div class="cand__body"><span class="cand__title' + (r.degrees && r.degrees.length ? '' : ' cand__title--none') + '">' + (r.yours ? '<span class="pill pill--ink">Pasted</span>Your resume' : esc(degreeLine(r))) + '</span>' +
       '<span class="cand__score">' + split(w * r.exact * 100, (1 - w) * r.meaning * 100) + '<span class="num">' + r.score.toFixed(2) + '</span></span></div>' +
       '<a class="cand__open" href="' + href(W.id, r.id) + '" aria-label="Open resume ranked ' + r.rank + '"></a>' +
-      '<button type="button" class="keep" data-keep="' + esc(r.id) + '" aria-pressed="' + isKept(W.id, r.id) + '" aria-label="Keep resume ranked ' + r.rank + '" title="Keep">' + keepMark(isKept(W.id, r.id)) + '</button></li>';
+      (r.yours ? '' : '<button type="button" class="keep" data-keep="' + esc(r.id) + '" aria-pressed="' + isKept(W.id, r.id) + '" aria-label="Keep resume ranked ' + r.rank + '" title="Keep">' + keepMark(isKept(W.id, r.id)) + '</button>') + '</li>';
   }
   function drawCands(moved) {
     var list = $('cands'), r = W.rank, before = {};
     if (moved) all(list, '.cand').forEach(function (el) { before[el.dataset.id] = el.getBoundingClientRect().top; });
-    list.innerHTML = r.results.map(candHTML).join('') + (r.also ? '<li class="also">Outside the resumes shown</li>' + candHTML(r.also) : '');
+    list.innerHTML = r.results.map(candHTML).join('') + (r.also || r.mine ? '<li class="also">Outside the resumes shown</li>' + (r.also ? candHTML(r.also) : '') + (r.mine ? candHTML(r.mine) : '') : '');
     var lit = list.querySelector('.cand[data-on]'); if (lit && !moved) lit.scrollIntoView({ block: 'nearest' });
     if (!moved) return;
     // Rows glide from where they were to where they now rank.
@@ -294,6 +307,7 @@
     });
   }
   function rerank() {
+    if (route.view === 'fit') { loadFit(); return; }
     var id = W.id;
     rankRequest(id, W.rid).then(function (rank) {
       if (!W || W.id !== id) return;
@@ -385,9 +399,9 @@
     return '<div class="sheetwrap"><div class="opts"><span class="label">Resume layout</span>' + slant('layout', [['side', 'Side by side'], ['stack', 'Matches first'], ['read', 'Read the resume']], L, 'Resume layout') + '</div>' +
       '<article class="card sheet" id="pane-sheet" aria-label="Resume" tabindex="-1">' +
       '<header class="card__top"><span class="rankmark" aria-hidden="true"><small>rank</small>' + r.rank + '</span><div class="sheet__id"><h2 class="h2">' + esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reason })) + '</h2>' +
-        '<p class="meta"><span class="vh">Rank ' + r.rank + ', </span>' + (m >= e ? 'Chosen mostly on meaning' : 'Chosen mostly on exact terms') + '</p></div>' +
+        '<p class="meta"><span class="vh">Rank ' + r.rank + ', </span>' + (d.yours ? 'The resume you pasted, placed' : 'Chosen') + (m >= e ? ' mostly on meaning' : ' mostly on exact terms') + '</p></div>' +
       '<div class="sheet__score"><span class="label">Score</span><b>' + r.score.toFixed(2) + '</b></div>' +
-      '<div class="card__acts"><button type="button" class="btn" id="s-keep" data-keep="' + esc(d.id) + '" aria-pressed="' + kept + '">' + keepMark(kept) + (kept ? 'Kept' : 'Keep') + '</button><a class="iconbtn" href="' + href(W.id) + '" aria-label="Close resume" title="Close">' + svg('x') + '</a></div></header>' +
+      '<div class="card__acts">' + (d.yours ? '' : '<button type="button" class="btn" id="s-keep" data-keep="' + esc(d.id) + '" aria-pressed="' + kept + '">' + keepMark(kept) + (kept ? 'Kept' : 'Keep') + '</button>') + '<a class="iconbtn" href="' + href(W.id) + '" aria-label="Close resume" title="Close">' + svg('x') + '</a></div></header>' +
       '<section class="why" id="band"><div class="why__head"><h3 class="h3">Why it ranked ' + ord(r.rank) + ' of ' + fmt(c.pool) + '</h3><button type="button" class="link" data-nums aria-expanded="false">Show the numbers</button></div>' +
         '<p class="band__bar">' + split(e * 100, m * 100) + '</p>' + gateRow + (m >= e ? rowM + rowE : rowE + rowM) +
         '<p class="sheet__src" hidden>Resume <span class="mono">' + esc(d.id) + '</span>, ' + fmt(d.words) + ' words' + (d.category ? ', filed under “' + esc(d.category) + '” in the source dataset' : '') + '</p></section>' +
@@ -396,12 +410,17 @@
   }
   function showPane(rid, instant) {
     var panes = $('panes'), from = W.rid || null, id = W.id;
-    var ranks = {}; W.rank.results.concat(W.rank.also || []).forEach(function (r) { ranks[r.id] = r; });
+    var ranks = {}; rows().forEach(function (r) { ranks[r.id] = r; });
     if (rid && !ranks[rid]) {
       // Not in the list shown: ask for it with its true rank, or fall back to the brief.
       if (W.asked === rid) { location.replace(href(id)); return; }
       W.asked = rid;
-      rankRequest(id, rid).then(function (rank) { if (!W || W.id !== id) return; W.rank = rank; drawCands(false); if (rank.also) showPane(rid, instant); else location.replace(href(id)); });
+      if (/^r-/.test(rid)) W.extra = rid;
+      rankRequest(id, rid).then(function (rank) {
+        if (!W || W.id !== id) return;
+        W.rank = rank; drawRun(); drawCands(false);
+        if (rows().some(function (r) { return r.id === rid; })) showPane(rid, instant); else location.replace(href(id));
+      }, function () { if (W && W.id === id) { W.extra = null; location.replace(href(id)); } });
       return;
     }
     if (!rid && W.rank.also) { W.rank.also = null; W.rid = null; drawCands(false); }
@@ -419,8 +438,8 @@
     }).catch(function (e) { if (W && W.rid === rid) panes.innerHTML = failure(e); });
   }
   function toggleKeep(rid) {
-    var id = W.id, r = W.rank.results.concat(W.rank.also || []).filter(function (x) { return x.id === rid; })[0];
-    if (!r) return;
+    var id = W.id, r = rows().filter(function (x) { return x.id === rid; })[0];
+    if (!r || r.yours) return;
     var on = !isKept(id, rid);
     if (on) {
       S.kept[id] = S.kept[id] || { title: W.subject.title, items: {} };
@@ -439,13 +458,19 @@
   }
 
   /* ---------- new match ---------- */
+  // One page, two directions: work that needs people, or a person who needs work.
   function drawNew() {
-    $('stage').innerHTML = '<div class="page"><div class="newgrid"><div class="compose"><h1 class="h1">Describe the work</h1>' +
-      '<p>Any piece of computing work you need people for.</p>' +
-      '<div class="uses">' + EXAMPLES.map(function (e, i) { return '<button type="button" class="use" data-eg="' + i + '" title="' + esc(e[1]) + '">' + e[0] + '</button>'; }).join('') + '</div>' +
-      '<textarea id="n-text" placeholder="Paste or write the description" aria-label="Description" spellcheck="false"></textarea>' +
-      '<div class="compose__go"><button type="button" class="btn btn--primary" id="n-go" disabled>Rank resumes</button><p id="n-note"></p></div><div id="n-fail"></div></div>' +
+    var res = route.dir === 'resume', egs = res ? RESUMES : EXAMPLES, o = S.overview;
+    // Text encoded on a processor unlike the one that made the stored vectors scores low on meaning.
+    var off = o.encoder != null && o.encoder < 0.95 ? '<div class="notice"><b>Meaning scores will run low on this computer.</b><span>Its processor encodes text differently from the one that made the stored vectors (agreement ' + o.encoder.toFixed(2) + ', against 0.99 where they match). Exact-term results are not affected.</span></div>' : '';
+    $('stage').innerHTML = '<div class="page"><div class="newgrid"><div class="compose"><h1 class="h1">' + (res ? 'Paste a resume' : 'Describe the work') + '</h1>' +
+      '<div>' + slant('dir', [['work', 'Work that needs people'], ['resume', 'A resume to place']], res ? 'resume' : 'work', 'What to match') + '</div>' +
+      '<p>' + (res ? 'See how it is read, and where it would rank for each project. These examples are invented.' : 'Any piece of computing work you need people for.') + '</p>' +
+      '<div class="uses">' + egs.map(function (e, i) { return '<button type="button" class="use" data-eg="' + i + '" title="' + esc(e[1]) + '">' + e[0] + '</button>'; }).join('') + '</div>' +
+      '<textarea id="n-text" placeholder="' + (res ? 'Paste the resume text' : 'Paste or write the description') + '" aria-label="' + (res ? 'Resume' : 'Description') + '" spellcheck="false"></textarea>' +
+      '<div class="compose__go"><button type="button" class="btn btn--primary" id="n-go" disabled>' + (res ? 'Find projects' : 'Rank resumes') + '</button><p id="n-note">' + (res ? 'Kept in memory until the app restarts. Emails, phone numbers and addresses are removed first; names are not.' : '') + '</p></div>' + off + '<div id="n-fail"></div></div>' +
       '<aside class="card reading" id="n-read" aria-live="polite"></aside></div></div>';
+    inks($('stage'));
     drawReading(null);
     $('n-text').focus();
   }
@@ -457,10 +482,28 @@
       if (!$('n-read')) return;
       var mine = ++readSeq, text = $('n-text') ? $('n-text').value : '';
       if (!text.trim()) { drawReading(null); return; }
-      api('read', { text: text }).then(function (got) { if (mine === readSeq && $('n-read')) drawReading(got); }, function () {});
+      api(route.dir === 'resume' ? 'resume-read' : 'read', { text: text }).then(function (got) { if (mine === readSeq && $('n-read')) drawReading(got); }, function () {});
     }, 250);
   }
+  // Why the degree gate would leave a resume out, in a sentence.
+  function gateSays(reading, mode) {
+    return reading.reasons[mode] === 'RESUME_NO_STEM_DEGREE' ? 'It states a degree, but no computing field beside it.' : 'No degree was found in it, and those are left out at this setting.';
+  }
+  function drawResumeReading(got) {
+    var mode = S.prefs.mode;
+    if (!got || got.empty) {
+      $('n-read').innerHTML = '<div class="card__pad"><h2 class="h2">What gets read</h2><ul class="reads"><li>' + coin('ink') + '<b>The degree it states, and in what field</b></li>' +
+        '<li><i class="sw"></i><b>Known project terms in it</b></li><li><i class="sw sw--m"></i><b>Its meaning as a whole</b></li></ul></div>';
+      return;
+    }
+    var pass = got.passes[mode], line = degreeLine({ degrees: got.degrees, fields: got.fields, reason: got.reasons[mode] });
+    $('n-read').innerHTML = '<div class="card__pad">' +
+      '<div class="verdict' + (pass ? '' : ' verdict--stop') + '">' + (pass ? coin('ink') : svg('x')) + (pass ? '<span><b>Passes the degree gate.</b> ' + (got.degrees.length ? esc(line) + ', read in its ' + (got.scope === 'education_section' ? 'education section' : 'text') + '.' : 'No degree was found in it, so it is included.') + '</span>'
+        : '<span><b>Would be left out.</b> ' + gateSays(got, mode) + '</span>') + '</div>' +
+      '<ul class="reads"><li><i class="sw"></i><b>' + fmt(got.terms) + ' known project terms</b></li><li>' + svg('doc') + '<b>' + fmt(got.words) + ' words' + (got.removed ? ', ' + got.removed + ' contact ' + (got.removed === 1 ? 'detail' : 'details') + ' removed' : '') + '</b></li></ul></div>';
+  }
   function drawReading(got) {
+    if (route.dir === 'resume') return drawResumeReading(got);
     var pool = fmt(S.overview.pools[S.prefs.mode]);
     if (!got || got.empty) {
       $('n-read').innerHTML = '<div class="card__pad"><h2 class="h2">What gets read</h2><ul class="reads"><li>' + svg('machine_learning') + '<b>The kinds of computing work it names</b></li>' +
@@ -473,14 +516,63 @@
       (got.computational && got.terms.length ? '<div class="terms"><button type="button" class="chip chip--plain" data-more="more-read">' + got.terms.length + ' known terms</button><span id="more-read" hidden style="display:contents">' + got.terms.map(function (t) { return '<span class="chip' + (got.usable.indexOf(t) < 0 ? ' chip--miss" title="In no resume' : '') + '">' + esc(t) + '</span>'; }).join('') + '</span></div>' : '') + '</div>';
   }
   function runMatch() {
-    var button = $('n-go'), text = $('n-text').value;
-    button.setAttribute('data-busy', ''); button.innerHTML = '<i class="ring"></i>Rank resumes';
+    var button = $('n-go'), text = $('n-text').value, res = route.dir === 'resume', label = res ? 'Find projects' : 'Rank resumes';
+    button.setAttribute('data-busy', ''); button.innerHTML = '<i class="ring"></i>' + label;
     $('n-note').textContent = 'Reading the text and encoding its meaning.'; $('n-fail').innerHTML = '';
-    api('match', { text: text }).then(function (m) {
-      return api('projects').then(function (rows) { S.projects = rows; location.hash = href(m.id); });
-    }).catch(function (e) {
+    (res ? api('resume-add', { text: text }).then(function (r) { location.hash = '#/fit/' + encodeURIComponent(r.id); })
+      : api('match', { text: text }).then(function (m) {
+        return api('projects').then(function (rows) { S.projects = rows; location.hash = href(m.id); });
+      })).catch(function (e) {
       if (!$('n-go')) return;
-      button.removeAttribute('data-busy'); button.textContent = 'Rank resumes'; $('n-note').textContent = ''; $('n-fail').innerHTML = failure(e);
+      button.removeAttribute('data-busy'); button.textContent = label; $('n-note').textContent = ''; $('n-fail').innerHTML = failure(e);
+    });
+  }
+
+  /* ---------- a pasted resume: where it would rank ---------- */
+  function drawFit() {
+    $('stage').innerHTML = '<div class="page page--read" id="fit"><a class="back" href="#/new/resume">' + svg('back') + 'New match</a>' +
+      '<div id="fhead"><div style="margin-top:14px;max-width:560px"><i class="sk" style="height:22px"></i></div></div><div class="run" id="frun"></div>' +
+      '<div class="adjust" id="adjust" hidden><div class="ctl"><span class="label">Resumes with no degree stated</span>' + slant('mode', [['allow_unknown', 'Include'], ['strict', 'Leave out']], S.prefs.mode, 'Resumes with no degree stated') + '</div>' +
+        '<div class="ctl"><span class="label">Score mix, exact terms to meaning</span>' + slant('w', MIXES, S.prefs.w, 'Score mix: exact terms to meaning') + '</div></div>' +
+      '<div id="fbody"></div></div>';
+    inks($('fit'));
+    loadFit();
+  }
+  function loadFit() {
+    var id = route.id;
+    api('fit?id=' + encodeURIComponent(id) + '&top=' + S.prefs.top + '&mode=' + S.prefs.mode + '&w=' + S.prefs.w).then(function (f) {
+      if (route.view !== 'fit' || route.id !== id) return;
+      var g = f.reading, c = f.counts, w = f.weight, pass = g.passes[f.mode];
+      var step = function (name, fig, flag) { return '<div class="step"' + (flag ? ' data-' + flag : '') + '><span class="step__name">' + name + '</span><span class="step__fig">' + fig + '</span></div>'; };
+      $('fhead').innerHTML = '<h1 class="h1 h1--long">' + esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reasons[f.mode] })) + '</h1>' +
+        '<p class="meta">A pasted resume, ' + fmt(g.words) + ' words' + (g.removed ? ', ' + g.removed + ' contact ' + (g.removed === 1 ? 'detail' : 'details') + ' removed' : '') + '</p>';
+      if (!pass) {
+        $('adjust').hidden = true;
+        $('frun').innerHTML = step('Degree gate', 'Stopped <small>the other four steps did not run</small>', 'stop');
+        $('fbody').innerHTML = '<div class="notice" style="margin-top:24px"><b>It was not ranked for any project.</b><span>' + gateSays(g, f.mode) + ' Resumes like this are left out before anything is scored.</span>' +
+          (f.mode === 'strict' && g.passes.allow_unknown ? '<button type="button" class="btn btn--sm" data-include>Include resumes with no degree stated</button>' : '<a class="btn btn--sm" href="#/new/resume">Paste another resume</a>') + '</div>';
+        return;
+      }
+      $('frun').innerHTML =
+        step('Degree gate', 'Passes <small>' + (g.degrees.length ? 'computing degree' : 'no degree stated') + '</small>') +
+        step('<i class="sw"></i>Exact terms', w === 0 ? '<small>Not used</small>' : fmt(g.terms) + ' <small>known terms</small>', w === 0 ? 'off' : '') +
+        step('<i class="sw sw--m"></i>Meaning', w === 1 ? '<small>Not used</small>' : fmt(f.timing.encode_ms) + ' <small>ms to encode</small>', w === 1 ? 'off' : '') +
+        step('Blend', pct(w) + ' / ' + pct(1 - w)) +
+        step('Placed in', fmt(c.listed) + ' <small>project lists</small>') +
+        '<button type="button" class="btn btn--sm run__adj" data-adjust aria-expanded="' + !$('adjust').hidden + '" aria-controls="adjust">' + svg('sliders') + 'Adjust</button>';
+      $('fbody').innerHTML = '<section class="section"><div class="tsec"><h2 class="h2">Where it would rank</h2><label class="cands__top"><span class="label">Show</span>' + slant('top', [[5, '5'], [10, '10'], [20, '20']], S.prefs.top, 'Projects shown') + '</label></div>' +
+        '<p class="fit__sum">Among the ' + fmt(c.pool - 1) + ' resumes on file it would be <b>in the top five for ' + fmt(c.top5) + '</b> of ' + fmt(c.listed) + ' projects' + (c.first ? ', and <b>first for ' + fmt(c.first) + '</b>' : '') + '.</p>' +
+        '<table class="ledger"><colgroup><col style="width:104px"><col><col style="width:260px"></colgroup><tbody>' + f.results.map(function (p) {
+          var sub = [p.agency, p.dept && p.dept !== 'Miscellaneous' ? p.dept : '', p.id].filter(Boolean).join(', ');
+          return '<tr data-open="' + esc(href(p.id, f.id)) + '" tabindex="0" role="link"><td class="fit__rank"><b>' + ord(p.rank) + '</b><small>of ' + fmt(c.pool) + '</small></td>' +
+            '<td class="wrap"><b>' + esc(p.title) + '</b><small>' + esc(sub) + '</small></td>' +
+            '<td><span style="display:grid;grid-template-columns:1fr 40px;gap:10px;align-items:center">' + split(w * p.exact * 100, (1 - w) * p.meaning * 100) + '<span class="num">' + p.score.toFixed(2) + '</span></span></td></tr>';
+        }).join('') + '</tbody></table></section>';
+      inks($('fit'));
+    }).catch(function (e) {
+      if (route.view !== 'fit' || route.id !== id) return;
+      $('frun').innerHTML = '';
+      $('fhead').innerHTML = e.missing ? '<h1 class="h1 h1--long">Resume not found</h1><p class="meta">Pasted resumes are held only until the app restarts. <a class="link" href="#/new/resume">Paste it again</a></p>' : '<div style="margin-top:16px">' + failure(e, true) + '</div>';
     });
   }
 
@@ -545,8 +637,9 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-more],[data-nums],[data-pick],[data-kinds],[data-adjust],[data-openall],[data-area],[data-page],[data-clear],[data-keep],[data-eg],[data-drop],[data-jump],[data-hit],[data-retry],#n-go,#copy,.slant button,tr[data-open]');
+    var t = e.target.closest('[data-more],[data-nums],[data-pick],[data-kinds],[data-adjust],[data-openall],[data-area],[data-page],[data-clear],[data-keep],[data-eg],[data-drop],[data-jump],[data-hit],[data-retry],[data-include],#n-go,#copy,.slant button,tr[data-open]');
     if (!t) return;
+    if (t.dataset.include !== undefined) { S.prefs.mode = 'allow_unknown'; store('rm.prefs', S.prefs); drawFit(); return; }
     if (t.dataset.more) { var box = $(t.dataset.more); if (box) { box.hidden = false; box.classList.add('fresh'); } t.remove(); return; }
     if (t.dataset.nums !== undefined) { var open = t.getAttribute('aria-expanded') !== 'true'; t.setAttribute('aria-expanded', open); t.textContent = open ? 'Hide the numbers' : 'Show the numbers'; all($('band'), '.half__more,.sheet__src').forEach(function (m) { m.hidden = !open; }); $('band').toggleAttribute('data-open', open); return; }
     if (t.dataset.pick) { W.pick = +t.dataset.pick; var doc = $('s-doc'); all(doc, '.ev').forEach(function (r) { r.hidden = r.dataset.ev !== t.dataset.pick; }); all(doc, '[data-pick]').forEach(function (b) { b.setAttribute('aria-pressed', b === t); }); all(doc, '.map__hit').forEach(function (h) { h.classList.toggle('on', h.dataset.term === t.dataset.pick); }); return; }
@@ -558,15 +651,16 @@
       if (t.getAttribute('aria-checked') === 'true') return;
       all(group, 'button').forEach(function (b) { b.setAttribute('aria-checked', b === t); });
       inks(group.parentNode);
+      if (name === 'dir') { location.hash = value === 'resume' ? '#/new/resume' : '#/new'; return; }
       if (name === 'scope') { S.area = value; S.page = 0; $('kinds').hidden = true; $('kindbtn').hidden = value === 'none'; $('kindbtn').setAttribute('aria-expanded', false); all($('kinds'), '.fchip').forEach(function (b, i) { b.setAttribute('aria-pressed', !value && i === 0); }); drawDesk(); drawTables(); return; }
-      if (name === 'layout') { S.prefs.layout = value; store('rm.prefs', S.prefs); W.tab = 'evidence'; var now = W.rank.results.concat(W.rank.also || []).filter(function (x) { return x.id === W.rid; })[0]; if (now) { $('panes').innerHTML = resumeHTML(W.detail, now); all($('panes'), '.slant').forEach(function (el) { el.setAttribute('data-still', ''); }); inks($('panes')); } return; }
+      if (name === 'layout') { S.prefs.layout = value; store('rm.prefs', S.prefs); W.tab = 'evidence'; var now = rows().filter(function (x) { return x.id === W.rid; })[0]; if (now) { $('panes').innerHTML = resumeHTML(W.detail, now); all($('panes'), '.slant').forEach(function (el) { el.setAttribute('data-still', ''); }); inks($('panes')); } return; }
       if (name === 'tab') { W.tab = value; $('s-doc').innerHTML = docHTML(W.detail); return; }
       S.prefs[name] = name === 'mode' ? value : Number(value); store('rm.prefs', S.prefs); rerank();
     } else if (t.dataset.area !== undefined) { S.area = t.dataset.area; S.page = 0; all(document, '.fchip').forEach(function (b) { b.setAttribute('aria-pressed', b === t); }); drawDesk(); drawTables(); }
     else if (t.dataset.page) { S.page += Number(t.dataset.page); drawTables(); $('stage').scrollTop = 0; }
     else if (t.dataset.clear !== undefined) { S.q = ''; S.area = ''; drawProjects(); }
     else if (t.dataset.keep) toggleKeep(t.dataset.keep);
-    else if (t.dataset.eg) { $('n-text').value = EXAMPLES[t.dataset.eg][2]; $('n-go').disabled = false; all(document, '.use').forEach(function (b) { b.setAttribute('aria-pressed', b === t); }); reading(); }
+    else if (t.dataset.eg) { $('n-text').value = (route.dir === 'resume' ? RESUMES : EXAMPLES)[t.dataset.eg][2]; $('n-go').disabled = false; all(document, '.use').forEach(function (b) { b.setAttribute('aria-pressed', b === t); }); reading(); }
     else if (t.id === 'n-go') runMatch();
     else if (t.id === 'copy') copyShort();
     else if (t.dataset.drop) { var p = t.dataset.drop.split('|'); delete S.kept[p[0]].items[p[1]]; if (!Object.keys(S.kept[p[0]].items).length) delete S.kept[p[0]]; store('rm.kept', S.kept); drawShort(); drawRail(); }
