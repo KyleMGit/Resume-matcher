@@ -1,12 +1,12 @@
 # Handoff: Resume Matcher web app
 
-Written 2026-12-06 for a new session taking over. Read this, then `app/OPEN-ITEMS.md`, the running log of what was done and what is still open. Some of its older lines are stale; where it disagrees with this file, this file is newer.
+Written 2026-12-06 for a new session taking over. On a new machine, do `app/SETUP.md` first. Read this, then `app/OPEN-ITEMS.md`, the running log of what was done and what is still open. Some of its older lines are stale; where it disagrees with this file, this file is newer.
 
 ## What this is
 
 A web interface for the INFSCI 2140 final project (Kyle's repository, KyleMGit/Resume-matcher). The engine ranks a pool of resumes against an NIH project or a pasted description in five steps: project gate, degree gate, BM25 on NIH terms, ModernBERT cosine, blend. Ben owns the interface; everything Ben's side added is under `app/`. Nothing in `src/`, `scripts/` or `data/` has been changed, and it should stay that way.
 
-The demo is graded (30%) on: use case 5, inputs to outputs 7, steps and processes 8, main modules 5, evaluation 5. The team's slides: Google Slides `1O1V2gfBtl3FSnUu_c1d8yahIBIckqAad5Z7YPSYFmss`.
+The demo is graded (30%) on: use case 5, inputs to outputs 7, steps and processes 8, main modules 5, evaluation 5. The team's slides are a Google Slides deck; the link is in `PRIVATE-NOTES.md` in the data bundle.
 
 ## Run and check
 
@@ -22,7 +22,7 @@ The test scripts need the server running and Node 22+. They leave pasted descrip
 ## Rules that must hold
 
 - **Resume text is scrubbed, not anonymous.** Never put it in a public artifact, a screenshot you read, a review subagent, or an outside service. Add `?redact` to the address for any screenshot; it renders resume text as x's.
-- **Hosting:** Ben decided (2026-12-06) to host the full app behind a password, on the grounds that the data is a public Kaggle set, scrubbed, test data. Kyle has not been told as far as this session knows; TECHNICAL_REFERENCE says cleaned resume text is not to be published. Never use a public image registry or public repository for the data.
+- **Hosting:** Ben decided (2026-12-06) to host the full app behind a password, on the grounds that the data is a public Kaggle set, scrubbed, test data. Confirm with the team before going live; TECHNICAL_REFERENCE says cleaned resume text is not to be published. Never use a public image registry or public repository for the data.
 - **Git:** work on the local branch `ui-frontend`. Do not push or open a pull request unless Ben asks. `data/`, `models/`, `_scratch/` and `app/cache/` are ignored on purpose.
 - Never run the cleaning or build scripts; the cleaned stores and vectors are Kyle's files.
 

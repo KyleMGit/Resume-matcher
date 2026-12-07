@@ -2,6 +2,8 @@
 
 A local interface over the rankers in `src/`. It changes nothing in `src/`, `scripts/` or `data/`.
 
+New machine? Follow `SETUP.md`.
+
 ## Run it
 
 From the project root, with the data, index, embeddings and model already in place:
