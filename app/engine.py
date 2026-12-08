@@ -555,9 +555,10 @@ class Engine:
                 self.tables = {'projects': projects, 'terms': terms, 'exact': exact, 'meaning': meaning, 'masks': masks}
         return self.tables
 
-    def fit(self, resume_id, top=5, mode='allow_unknown', weight=0.25):
+    def fit(self, resume_id, top=5, mode='allow_unknown', weight=0.25, every=False):
         """Where a pasted resume would rank in every computational project's list, best first.
-        The arithmetic is _blend()'s, done for all projects at once; app/check.py compares the two."""
+        The arithmetic is _blend()'s, done for all projects at once; app/check.py compares the two.
+        every adds its rank in each list it is in, by project id, for the interface's navigation."""
         if mode not in MODES:
             raise ValueError('Unknown degree setting.')
         if not 0 <= weight <= 1:
@@ -611,6 +612,8 @@ class Engine:
                     'found': len(usable), 'top_terms': [w['term'] for w in self._weigh(usable, resume_id)[:3]],
                 })
             ranks = rank[mine_listed]
+            if every:
+                out['ranks'] = {tables['projects'][i]: int(rank[i]) for i in range(len(rank)) if mine_listed[i]}
             close = mine_meaning[~np.isnan(mine_meaning)]
             out['best_cosine'] = float(close.max()) if close.size else None
             out['sky'] = sorted(int(r) for r in ranks)

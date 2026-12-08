@@ -47,16 +47,18 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Resume Matcher</title>
 <style>
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f6f8; color: #111827; font: 15px/1.5 system-ui, sans-serif; }
-form { display: grid; gap: 14px; width: min(340px, calc(100vw - 48px)); padding: 28px; border: 1px solid #e2e5ea; border-radius: 12px; background: #fff; }
-h1 { margin: 0; font-size: 20px; } p { margin: 0; color: #5b6472; font-size: 14px; } p.err { color: #a32a22; }
-input { height: 40px; padding: 0 12px; border: 1px solid #d9dde4; border-radius: 8px; font: inherit; }
-button { height: 40px; border: 0; border-radius: 8px; background: #111827; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; color: #0f141a; font: 15px/1.5 system-ui, sans-serif; }
+form { display: grid; gap: 14px; width: min(360px, calc(100vw - 48px)); padding: 30px; border: 1px solid #e3e6ea; border-radius: 14px; background: #fff; }
+h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 19px; letter-spacing: -0.01em; }
+h1 span { display: flex; gap: 2px; width: 22px; height: 12px; } h1 i { flex: 1 1 0; border-radius: 2px; background: #2563eb; } h1 i + i { flex-grow: 3; background: #dd5a06; }
+p { margin: 0; color: #59616e; font-size: 14px; } p.err { color: #b42318; }
+input { height: 42px; padding: 0 12px; border: 1px solid #cdd2d9; border-radius: 8px; font: inherit; }
+button { height: 42px; border: 0; border-radius: 8px; background: #0f141a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 </style></head><body>
 <form method="post" action="/login">
-<h1>Resume Matcher</h1>
-<p>A private course demo. Enter the password you were given.</p>
+<h1><span aria-hidden="true"><i></i><i></i></span>Resume Matcher</h1>
+<p>Ranks resumes against Pitt NIH research projects and shows why each one ranked where it did. A private course demo: enter the password you were given.</p>
 <!--note-->
 <label for="p" style="font-size:14px;font-weight:600">Password</label>
 <input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
@@ -207,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
                                                   get('mode', 'allow_unknown'), float(get('w', 0.25)), get('include'), get('extra')))
             if name == 'fit':
                 return self.send_json(ENGINE.fit(get('id'), max(1, min(50, int(get('top', 5)))),
-                                                 get('mode', 'allow_unknown'), float(get('w', 0.25))))
+                                                 get('mode', 'allow_unknown'), float(get('w', 0.25)), get('all') == '1'))
             if name == 'resume-read' and body is not None:
                 return self.send_json(ENGINE.read_resume(str(body.get('text', ''))))
             if name == 'resume-add' and body is not None:
