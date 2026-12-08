@@ -23,7 +23,7 @@ By default the server listens on this machine only. Resume text is scrubbed, not
 | `check.py` | `python -B -m app.check [nih_hybrid_75_25_top5.csv]` proves the app's top five equal `HybridRetrievalModel.rank_project` for every project. |
 | `fetch_display.py` | Optional, run once. Fetches titles and abstracts in original capitalisation from the public NIH RePORTER API into `cache/`, kept only where they clean to exactly the stored text. |
 | `tests/` | `drive.js` (interaction checks) and `shots.js` (redacted screenshots) for headless Edge. The server must be running. |
-| `static/` | The page: `index.html`, `app.css`, `app.js`, fonts (Hanken Grotesk, IBM Plex Mono, both OFL). Icons are from Lucide (ISC). |
+| `static/` | The page: `index.html`, `app.css`, `app.js`, the font (Hanken Grotesk, OFL). Icons are from Lucide (ISC). |
 
 ## Pasted descriptions
 

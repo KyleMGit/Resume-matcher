@@ -84,6 +84,16 @@ def main():
     stopped = engine.fit(engine.add_resume(INVENTED.replace('Science, Information Science', 'Arts, Marketing'))['id'])
     assert stopped['counts'] is None and not stopped['reading']['passes']['allow_unknown']
     print('a pasted resume with a degree outside computing is stopped at the degree gate')
+
+    # 6. Two people who paste the same text share one copy: it goes only when the last of them removes it.
+    shared = INVENTED + '\nReferences on request.'
+    both = engine.add_resume(shared, 'holder-one')['id']
+    assert engine.add_resume(shared, 'holder-two')['id'] == both
+    engine.remove_resume(both, 'holder-one')
+    assert [m['id'] for m in engine.mine([both], 'holder-two')] == [both], 'one person\'s Remove took the other\'s copy'
+    engine.remove_resume(both, 'holder-two')
+    assert engine.mine([both], 'holder-two') == []
+    print('a text two people added stays until the second of them removes it')
     print(f'this machine\'s encoder against the stored vectors: {engine.encoder_agreement():.3f} (about 0.99 where it matches)')
 
 

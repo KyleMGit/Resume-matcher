@@ -17,6 +17,7 @@ import importlib.util
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
@@ -44,6 +45,7 @@ FAILURES = []                    # times of recent wrong passwords, across all v
 MAX_FAILURES, FAILURE_WINDOW = 10, 5 * 60
 GUARD = threading.Lock()
 MAX_MATCHES = 200                # pasted descriptions kept by a hosted server
+HOLDER = re.compile(r'[A-Za-z0-9_-]{8,64}')   # the shape of a browser's holder token
 
 LOGIN_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -211,6 +213,10 @@ class Handler(BaseHTTPRequestHandler):
         if not READY.is_set():
             return self.send_json({'error': 'Still loading the index and vectors.', 'loading': True}, 503)
         get = lambda key, default=None: q.get(key, [default])[0]
+        # The browser's own random token, kept in its local storage. It says who holds a pasted item, so
+        # that one person's Remove leaves the copy another person added. It is not a sign-in and grants nothing.
+        holder = str((body or {}).get('holder') or get('holder') or '')
+        holder = holder if HOLDER.fullmatch(holder) else ''
         try:
             if name == 'overview':
                 # pdf: whether this copy can read PDF uploads, so the page offers only what it reads.
@@ -230,9 +236,9 @@ class Handler(BaseHTTPRequestHandler):
             if name == 'resume-read' and body is not None:
                 return self.send_json(ENGINE.read_resume(str(body.get('text', ''))))
             if name == 'resume-add' and body is not None:
-                return self.send_json(ENGINE.add_resume(str(body.get('text', ''))))
+                return self.send_json(ENGINE.add_resume(str(body.get('text', '')), holder))
             if name == 'resume-remove' and body is not None:
-                ENGINE.remove_resume(str(body.get('id', '')))
+                ENGINE.remove_resume(str(body.get('id', '')), holder)
                 return self.send_json({})
             if name == 'resume':
                 return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
@@ -241,15 +247,15 @@ class Handler(BaseHTTPRequestHandler):
             if name == 'extract' and body is not None:      # an uploaded file's text; nothing is kept
                 return self.send_json(files.read(str(body.get('name', '')), str(body.get('data', ''))))
             if name == 'mine':                              # which pasted items this server still holds
-                return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i]))
+                return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i], holder))
             if name == 'match' and body is not None:
                 if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
                     return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)
-                return self.send_json(ENGINE.add_match(str(body.get('text', ''))))
+                return self.send_json(ENGINE.add_match(str(body.get('text', '')), holder))
             if name == 'read' and body is not None:
                 return self.send_json(ENGINE.read(str(body.get('text', ''))))
             if name == 'match-remove' and body is not None:
-                ENGINE.remove_match(str(body.get('id', '')))
+                ENGINE.remove_match(str(body.get('id', '')), holder)
                 return self.send_json({})
         except NotFound:
             return self.send_json({'error': 'Not found.', 'missing': True}, 404)

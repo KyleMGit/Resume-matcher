@@ -55,11 +55,29 @@ let chrome = null;   // stopped on every way out, an abort included
   await send('Page.setInterceptFileChooserDialog', { enabled: true });
   await size(1500, 1000);
   const P = '#/p/4R01NS120922-02', E = '#/p/5U24TR004111-04';
+  // A clean start keeps one holder token for this browser, so what an aborted run left on the server is still
+  // this browser's to remove on the next run.
+  const FRESH = 'localStorage.clear(); localStorage.setItem("rm.holder", JSON.stringify("drive-main-holder-01"))';
+  // A second person: another browser context in the same Chrome, with local storage of its own as a second profile has.
+  const second = async url => {
+    const version = await (await fetch('http://127.0.0.1:' + PORT + '/json/version')).json();
+    const bws = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise(r => bws.onopen = r);
+    let bn = 0; const bwait = {};
+    bws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && bwait[d.id]) { bwait[d.id](d); delete bwait[d.id]; } };
+    const bsend = (method, params, sessionId) => new Promise(r => { const id = ++bn; bwait[id] = r; bws.send(JSON.stringify({ id, method, params, sessionId })); });
+    const context = (await bsend('Target.createBrowserContext', {})).result.browserContextId;
+    const page = (await bsend('Target.createTarget', { url: url, browserContextId: context })).result.targetId;
+    const session = (await bsend('Target.attachToTarget', { targetId: page, flatten: true })).result.sessionId;
+    const ev2 = async expr => { const r = await bsend('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }, session); return r.result && r.result.result ? r.result.result.value : undefined; };
+    const until2 = async (expr, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev2('!!(' + expr + ')')) return true; await sleep(60); } return false; };
+    return { ev: ev2, until: until2, reload: () => bsend('Page.reload', {}, session), close: async () => { await bsend('Target.disposeBrowserContext', { browserContextId: context }); bws.close(); } };
+  };
 
   // All projects: one row per grant, whatever years NIH lists it for; no row carries a year.
   await send('Page.navigate', { url: BASE + '#/projects' });
   await until('document.querySelectorAll(".brow").length > 100', 30000);
-  await ev('localStorage.clear()'); await send('Page.reload'); await sleep(800);
+  await ev(FRESH); await send('Page.reload'); await sleep(800);
   ok('projects load, one row per grant', await until('document.querySelectorAll("#b-list .brow").length === 708', 30000), await ev('document.querySelectorAll("#b-list .brow").length'));
   const count = () => ev('((document.getElementById("b-n")||{}).textContent||"").split(" ")[0]');
   ok('the heading counts 708 grants, grouped by institute', await ev('/^All 708 projects/.test(document.querySelector("#page h1").textContent) && document.querySelectorAll(".bg").length > 10'), await text('#page h1'));
@@ -158,7 +176,7 @@ let chrome = null;   // stopped on every way out, an abort included
   ok('a degree outside computing is not ranked for any project', await until('/Not ranked for any project/.test((document.getElementById("plh")||{}).textContent||"")', 60000));
 
   // Bringing your own files: a Word resume chosen with the button goes straight to its result, and so does a text project dropped on the text box.
-  await go('#/'); await ev('localStorage.clear()'); await send('Page.reload'); await until('document.querySelector(".bring")', 30000);
+  await go('#/'); await ev(FRESH); await send('Page.reload'); await until('document.querySelector(".bring")', 30000);
   ok('the first screen asks for a resume or a project', await ev('document.querySelectorAll("[data-choose]").length >= 2 && !!document.querySelector(".bring")'));
   ok('a fake PDF is refused in plain words', await choose('[data-choose="resume"]', path.join(scratch, 'not-really.pdf')) && await until('location.hash === "#/add/resume" && /PDF/.test(((document.querySelector(".filebar__err")||{}).textContent)||"")', 20000), await text('.filebar__err'));
   ok('a chosen .docx resume goes straight to its result', await choose('[data-choose="resume"]', path.join(FIX, 'invented-resume.docx')) && await until('/#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".prow").length > 0 && /invented-resume\\.docx/.test(document.getElementById("pl-name").textContent)', 60000), await ev('location.hash'));
@@ -208,7 +226,8 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-forget]'); ok('and it can be dropped', await until('!document.querySelector(".banner") && !document.querySelector(".yi--lost")'));
   await go('#/'); await until('document.querySelector(".desk")', 20000);
   await click('[data-remove="' + rid + '"]');
-  ok('a resume can be removed', await until('!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 20000) && await ev('fetch("/api/mine?ids=' + rid + '").then(function(r){return r.json()}).then(function(a){return Array.isArray(a) && !a.some(function(x){return x.id === "' + rid + '"})})'));
+  // Gone from this browser. Whether the server lets the text go depends on who else holds it, which is checked below.
+  ok('a resume can be removed', await until('!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 20000) && await ev('!JSON.parse(localStorage.getItem("rm.mine")).some(function(m){return m.id === "' + rid + '"})'));
   ok('removing offers an undo', await until('!document.getElementById("toast").hidden && !!document.querySelector("#toast [data-toast]")'));
   await click('#toast [data-toast]');
   ok('undo brings it back under the same name', await until('/is back/.test(document.getElementById("toast").textContent) && /Invented resume, renamed/.test((document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")||{}).textContent||"")', 30000));
@@ -216,16 +235,43 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-remove="' + pid + '"]');
   ok('a project can be removed', await until('!document.querySelector(".yi[href=\\"#/p/' + pid + '\\"]")', 20000));
 
+  // Two people add the same text (an item's id comes from its text, so they share one copy on the server).
+  // One removing it must leave the other's: still under Yours and inside a project, with no lost-item band.
+  // The text is this run's own (a made-up word at its end, in letters so it is not taken for a phone number),
+  // so nobody else holds it and the server's side can be checked.
+  const sameText = fs.readFileSync(path.join(FIX, 'invented-resume.txt'), 'utf8') + '\nReference ' + Date.now().toString(36).replace(/\d/g, d => 'ghijklmnop'[d]);
+  const addEg = '(function(){var i=document.getElementById("a-text"); i.value=' + JSON.stringify(sameText) + '; i.dispatchEvent(new Event("input",{bubbles:true}));})()', placedAt = '/^#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash)';
+  await go('#/add/resume'); await until('document.getElementById("a-text")'); await ev(addEg); await until('document.getElementById("a-go")', 20000); await click('#a-go'); await until(placedAt, 60000);
+  const shared = await ev('location.hash.split("/")[2]');
+  const two = await second(BASE + '#/add/resume');
+  await two.until('document.getElementById("a-text")', 30000); await two.ev(addEg); await two.until('document.getElementById("a-go")', 20000); await two.ev('document.getElementById("a-go").click()'); await two.until(placedAt, 60000);
+  const tokens = [await ev('JSON.parse(localStorage.getItem("rm.holder"))'), await two.ev('JSON.parse(localStorage.getItem("rm.holder"))')];
+  ok('two browsers that add the same text share its id, each under a token of its own', await two.ev('location.hash.split("/")[2]') === shared && /^[0-9a-f]{32}$/.test(tokens[1] || '') && tokens[0] !== tokens[1], shared);
+  await go('#/'); await until('document.querySelector(".desk")', 20000); await click('[data-remove="' + shared + '"]'); await until('!document.querySelector(".yi[href=\\"#/r/' + shared + '\\"]")', 20000);
+  await two.reload(); await sleep(800); await two.ev('location.hash = "#/"');
+  ok('one of them removing it leaves the other\'s under Yours, with no band', await two.until('document.querySelector(".desk .mi__fit") && document.querySelector(".yi[href=\\"#/r/' + shared + '\\"]") && !document.querySelector(".banner") && !document.querySelector(".mi--lost, .yi--lost")', 30000));
+  await two.ev('location.hash = ' + JSON.stringify(E));
+  ok('and still ranked inside a project', await two.until('document.querySelector("#rl .row--you") && !document.querySelector(".banner")', 30000));
+  await two.ev('location.hash = "#/"'); await two.until('document.querySelector(".desk [data-remove]")', 20000); await two.ev('document.querySelector(".desk [data-remove=\\"' + shared + '\\"]").click()');
+  ok('when the last of them removes it the server lets it go', await two.until('!document.querySelector(".yi")', 20000) && await ev('fetch("/api/mine?ids=' + shared + '").then(function(r){return r.json()}).then(function(a){return Array.isArray(a) && a.length === 0})'));
+  await two.close();
+
   // The graded project used in the demo. The hand grades need app/cache/grades.json, which travels with the data bundle.
-  await ev('localStorage.clear()'); await send('Page.reload'); await sleep(800); await go(E); await until('document.querySelectorAll(".row").length === 5', 20000);
+  await ev(FRESH); await send('Page.reload'); await sleep(800); await go(E); await until('document.querySelectorAll(".row").length === 5', 20000);
   ok('rows carry their heaviest terms', await ev('Array.from(document.querySelectorAll(".row__terms")).every(e => e.textContent.trim().length > 0)'));
   ok('terms to look for lead with the rarest', await ev('document.querySelector("#pane-brief .chip").textContent') === 'clinical decision making');
+  ok('the description pane says a resume can be opened, and keeps what the ranker reads closed', await ev('/Choose a resume/.test((document.querySelector("#pane-brief .brief__say")||{}).textContent||"") && document.querySelector("#pane-brief details.reads") && !document.querySelector("#pane-brief details.reads").open'));
   ok('a graded project shows its grades and its nDCG@5', await ev('document.querySelectorAll(".row .gr").length === 5 && /0\\.90/.test(document.getElementById("ndcg").textContent)'), await text('#ndcg'));
   ok('with no resume added, nothing stands above the list', await ev('!document.querySelector(".you") && !document.querySelector(".years__you") && document.querySelector("#listcol .row") === document.querySelector(".row")'));
   await click('[data-pop="w"]'); ok('the mix opens from the settings line', await ev('!document.getElementById("pop-w").hidden'));
   await key('Escape'); ok('Esc closes the setting', await ev('document.getElementById("pop-w").hidden'));
   await click('[data-pop="w"]'); await click('#pop-w [data-v="1"]'); ok('a change of mix says on each row where it was', await until('document.querySelectorAll(".row .row__rank small").length > 0 && /^(was \\d+\\w\\w|new)$/.test(document.querySelector(".row .row__rank small").textContent)'), await text('.row .row__rank small'));
-  await click('[data-reset="w"]'); ok('Reset puts the mix back, and the notes clear at the defaults', await until('!document.querySelector(".row .row__rank small") && !document.querySelector("[data-reset]") && /25 \\/ 75/.test(document.querySelector("[data-pop=w]").textContent)', 20000));
+  await click('[data-reset="w"]'); ok('Reset puts the mix back, and the notes clear at the defaults', await until('!document.querySelector(".row .row__rank small") && !document.querySelector("[data-reset]") && /25% exact, 75% meaning/.test(document.querySelector("[data-pop=w]").textContent)', 20000));
+  // A project without hand grades: its rows keep their bars (the bar's column once existed only beside a grade dot).
+  await go('#/p/5U24TR004111-05'); await until('document.querySelectorAll("#rl .row").length === 5', 20000);
+  const barWidths = 'Array.from(document.querySelectorAll("#rl .row__score .bar")).map(function(b){return Math.round(b.getBoundingClientRect().width)})';
+  ok('an ungraded project\'s rows have a visible bar', await ev('!document.querySelector("#rl .gr") && ' + barWidths + '.length === 5 && ' + barWidths + '.every(function(w){return w >= 40})'), await ev(barWidths + '.join(",")'));
+  await go(E); await until('document.querySelectorAll("#rl .row").length === 5 && document.querySelectorAll("#rl .gr").length === 5', 20000);
   await size(1280, 720); await sleep(400);
   ok('on a 1280 by 720 screen the list starts within 250 px and five whole rows show', await ev('(function(){var r=Array.from(document.querySelectorAll("#rl .row")).map(function(x){return x.getBoundingClientRect()}); return r.length === 5 && r[0].top <= 250 && r[4].bottom <= innerHeight;})()'), await ev('Math.round(document.querySelector("#rl .row").getBoundingClientRect().top) + " to " + Math.round(document.querySelectorAll("#rl .row")[4].getBoundingClientRect().bottom)'));
   await go(E + '/r/26585242');

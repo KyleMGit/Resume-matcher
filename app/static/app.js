@@ -92,8 +92,8 @@
   const yrTag = rank => '<span class="yr' + (rank <= 5 ? ' yr--top' : '') + '">' + ord(rank) + '</span>';
   // A project in any list: its title, then "institute · department" (one of the two where the list is grouped by the other).
   const projSub = (p, grouped) => [grouped === 'institute' ? '' : instLabel(p.agency), deptOf(p.dept)].filter(Boolean).join(' · ');
-  // The score mix in a few characters: "25 / 75", exact terms to meaning.
-  const mixShort = w => w === 1 ? 'exact terms only' : w === 0 ? 'meaning only' : Math.round(w * 100) + ' / ' + Math.round((1 - w) * 100);
+  // The score mix in words, so each figure says what it is: "25% exact, 75% meaning".
+  const mixShort = w => w === 1 ? 'exact terms only' : w === 0 ? 'meaning only' : Math.round(w * 100) + '% exact, ' + Math.round((1 - w) * 100) + '% meaning';
   const atDefaults = () => S.prefs.mode === DEFAULTS.mode && S.prefs.w === DEFAULTS.w;
   // NIH lists a grant once per fiscal year, and supplements apart: 5U24TR004111-04 and -05 are one grant, two years.
   // A grant is its institute and serial number: a two-phase award keeps the serial when its activity code changes
@@ -202,9 +202,25 @@
   }
 
   // A pasted project's title is the start of its text; when its first line reads as a title, that line is shown instead.
-  function headLine(id) {
-    const m = findMine(id), line = m && m.text ? (m.text.split('\n').map(l => l.trim()).filter(Boolean)[0] || '') : '';
+  function titleLine(text) {
+    const line = text ? (text.split('\n').map(l => l.trim()).filter(Boolean)[0] || '') : '';
     return line.length >= 12 && line.length <= 150 && !/[.!?:;,]$/.test(line) ? line : '';
+  }
+  const headLine = id => { const m = findMine(id); return m ? titleLine(m.text) : ''; };
+  // What an added item is called on the page: a resume by its name, a project by its title.
+  const shownName = m => m.kind === 'project' ? titleLine(m.text) || (S.byId[m.id] && S.byId[m.id].title) || m.name : m.name;
+  // This browser's own random token. The server counts who holds a pasted text, so that two people who added
+  // the same text (the examples are the same for everyone) each keep it until they remove it themselves.
+  let holderToken = '';
+  function holder() {
+    if (!holderToken) holderToken = store('rm.holder') || '';
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(holderToken)) {
+      const bytes = new Uint8Array(16);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes); else for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+      holderToken = Array.from(bytes).map(b => ('0' + b.toString(16)).slice(-2)).join('');
+      store('rm.holder', holderToken);
+    }
+    return holderToken;
   }
   function setProjects(rows) {
     // A hosted server holds everyone's pasted projects; show only the ones this browser added.
@@ -230,7 +246,7 @@
   function checkMine() {
     const ids = S.mine.map(m => m.id);
     if (!ids.length) { S.held = {}; return Promise.resolve(false); }
-    return api('mine?ids=' + ids.map(enc).join(',')).then(list => {
+    return api('mine?ids=' + ids.map(enc).join(',') + '&holder=' + holder()).then(list => {
       const before = JSON.stringify(Object.keys(S.held || {}).sort());
       S.held = {}; list.forEach(x => { S.held[x.id] = x; });
       if (S.active && !findMine(S.active)) S.active = null;
@@ -292,8 +308,10 @@
       // One line that stays put: what the resume states, or what kind of thing it is.
       const sub = lost ? 'No longer on the server' : resume ? (resumeLabel(m) || 'Resume') : S.byId[m.id] && !S.byId[m.id].computational ? 'Project, not ranked' : 'Project';
       const mark = '<span class="yi__mark' + (on ? ' yi__mark--on' : '') + '"' + (on && resumes.length > 1 ? ' title="Shown in every project’s list"' : '') + '>' + icon(resume ? 'user' : 'doc') + '</span>';
-      return lost ? '<div class="yi yi--lost">' + mark + '<span class="yi__body"><b>' + esc(title) + '</b><small>' + sub + '</small></span></div>'
-        : '<a class="yi' + (on ? ' yi--on' : '') + '" href="' + (resume ? '#/r/' + enc(m.id) : href(m.id)) + '"' + (here ? ' aria-current="page"' : '') + '>' + mark + '<span class="yi__body"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span></a>';
+      // A long title is cut at two lines; the whole of it shows on hover.
+      const body = '<span class="yi__body"><b title="' + esc(title) + '">' + esc(title) + '</b><small title="' + esc(sub) + '">' + esc(sub) + '</small></span>';
+      return lost ? '<div class="yi yi--lost">' + mark + body + '</div>'
+        : '<a class="yi' + (on ? ' yi--on' : '') + '" href="' + (resume ? '#/r/' + enc(m.id) : href(m.id)) + '"' + (here ? ' aria-current="page"' : '') + '>' + mark + body + '</a>';
     };
     const recent = S.recent.filter(id => S.byId[id] && !S.byId[id].yours).slice(0, 5);
     const n = keptCount();
@@ -309,14 +327,14 @@
         link('#/how', 'How it ranks', v === 'how') + '</nav>' +
       // Yours is a place only once something is in it.
       (S.mine.length ? '<nav class="rgroup" aria-label="Yours"><h2 class="rgroup__h"><a href="#/"' + (v === 'home' ? ' aria-current="page"' : '') + '>Yours</a></h2>' + resumes.concat(projects).map(item).join('') + '</nav>' : '') +
-      (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && grantKey(route.id || '') === grantKey(id) ? ' aria-current="page"' : '') + '>' + esc(S.byId[id].title) + '</a>').join('') + '</nav>' : '') +
+      (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && grantKey(route.id || '') === grantKey(id) ? ' aria-current="page"' : '') + ' title="' + esc(S.byId[id].title) + '"><span>' + esc(S.byId[id].title) + '</span></a>').join('') + '</nav>' : '') +
       (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Private course demo. Resume text is scrubbed, not anonymous: do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
   }
   // What this browser added and the server no longer holds: said once, here, without guessing at the cause.
   function drawBanner() {
     const gone = lostItems();
     const again = gone.filter(m => m.text);
-    $('banner').innerHTML = gone.length ? '<div class="banner" role="status">' + icon('alert') + '<p>' + (gone.length === 1 ? '<b>' + esc(gone[0].name) + '</b> is no longer on the server.' : '<b>' + many(gone.length, 'of your items', 'of your items') + '</b> are no longer on the server.') + '</p>' +
+    $('banner').innerHTML = gone.length ? '<div class="banner" role="status">' + icon('alert') + '<p>' + (gone.length === 1 ? '<b>' + esc(shownName(gone[0])) + '</b> is no longer on the server.' : '<b>' + many(gone.length, 'of your items', 'of your items') + '</b> are no longer on the server.') + '</p>' +
       // Its buttons are plain: the band already stands out, and the page keeps its one ink action.
       (again.length ? '<button type="button" class="btn btn--sm" data-readd>' + icon('redo') + 'Add ' + (gone.length === 1 ? 'it' : 'them') + ' again</button>' : '') +
       '<button type="button" class="btn btn--sm" data-forget>Remove' + (gone.length === 1 ? '' : ' them') + '</button></div>' : '';
@@ -399,9 +417,17 @@
         (held && p ? '<a class="mi__fit" href="' + href(m.id) + '">' + (p.computational ? fmt(pool) + ' resumes ranked for it' : 'Not ranked: names no computing work') + icon('arrow') + '</a>' : '') + '</li>';
     };
     const none = '<p class="dsec__none">None yet.</p>';
-    P().innerHTML = '<div class="desk"><h1>Yours</h1>' +
+    // Beside the lists: where the resume shown in project lists ranks best. A row is its rank, the title and the institute.
+    const am = act ? findMine(act) : null, best = counted ? byPlace(counted.rows, fit).slice(0, 8) : [];
+    const sideHead = '<h2>Where ' + (several && am ? esc(am.name) : 'it') + ' ranks best</h2>';
+    const side = am && best.length ? '<aside class="dside">' + sideHead + '<ol class="dlist">' + best.map(b => {
+        const p = S.byId[b.id];
+        return '<li><a class="drow" href="' + href(b.id, act) + '">' + yrTag(b.rank) + '<span class="drow__body"><b>' + esc(p.title) + '</b><small>' + esc([instLabel(p.agency), awardNo(p)].filter(Boolean).join(' · ')) + '</small></span></a></li>';
+      }).join('') + '</ol><a class="more" href="#/projects" data-sort-rank>All projects by its rank' + icon('arrow') + '</a></aside>'
+      : am && !fit ? '<aside class="dside">' + sideHead + '<i class="sk"></i><i class="sk"></i><i class="sk" style="width:60%"></i></aside>' : '';
+    P().innerHTML = '<div class="desk' + (side ? ' desk--two' : '') + '"><h1>Yours</h1><div class="desk__main">' +
       '<section class="dsec"><h2>Resumes</h2>' + (resumes.length ? '<ul class="mlist">' + resumes.slice().reverse().map(rrow).join('') + '</ul>' : none) + '</section>' +
-      '<section class="dsec"><h2>Projects</h2>' + (projects.length ? '<ul class="mlist">' + projects.slice().reverse().map(prow).join('') + '</ul>' : none) + '</section></div>';
+      '<section class="dsec"><h2>Projects</h2>' + (projects.length ? '<ul class="mlist">' + projects.slice().reverse().map(prow).join('') + '</ul>' : none) + '</section></div>' + side + '</div>';
     if (act && !fit) ensureFit().then(f => { if (f && route.view === 'home') drawDesk(); });
   }
 
@@ -449,7 +475,8 @@
   // Nothing is shown until there is text; then what was found in it, and the button that adds it.
   function drawReading(got) {
     const el = $('a-read'), res = route.kind === 'resume', mode = S.prefs.mode;
-    if (!got || got.empty) { el.innerHTML = ''; return; }
+    // Until there is text, one quiet line says what this side is for.
+    if (!got || got.empty) { el.innerHTML = '<p class="add__wait">What the ranker reads in the text shows here: ' + (res ? 'the degree it states and the terms it recognises.' : 'the kinds of computing work it names and the terms it recognises.') + '</p>'; return; }
     const row = (name, value) => '<div class="rd"><dt>' + name + '</dt><dd>' + value + '</dd></div>';
     let rows, say = '';
     if (res) {
@@ -483,8 +510,8 @@
     };
     const after = () => checkMine().then(() => api('projects')).then(rows => { setProjects(rows); });
     return kind === 'resume'
-      ? api('resume-add', { text: text }).then(r => { done(r.id); S.active = r.id; store('rm.active', r.id); S.fit = null; return after().then(() => { location.hash = '#/r/' + enc(r.id); }); })
-      : api('match', { text: text }).then(m => { done(m.id); return after().then(() => { location.hash = href(m.id); }); });
+      ? api('resume-add', { text: text, holder: holder() }).then(r => { done(r.id); S.active = r.id; store('rm.active', r.id); S.fit = null; return after().then(() => { location.hash = '#/r/' + enc(r.id); }); })
+      : api('match', { text: text, holder: holder() }).then(m => { done(m.id); return after().then(() => { location.hash = href(m.id); }); });
   }
   function addItem() {
     const kind = route.kind, text = $('a-text').value, button = $('a-go'), d = S.draft[kind];
@@ -523,15 +550,15 @@
   }
   function removeItem(id) {
     const m = findMine(id); if (!m) return Promise.resolve();
-    const wasActive = S.active === id;
+    const wasActive = S.active === id, shown = shownName(m);
     const gone = () => {
       S.mine = S.mine.filter(x => x.id !== id); saveMine();
       S.removed = [id].concat(S.removed.filter(x => x !== id)).slice(0, 40); store('rm.removed', S.removed);
       if (S.active === id) { const next = mineOf('resume').filter(x => isHeld(x.id)).pop(); S.active = next ? next.id : null; store('rm.active', S.active); S.fit = null; }
       if (S.held) delete S.held[id];
-      if (m.text) toast('Removed “' + esc(m.name) + '”.', 'Undo', () => undoRemove(m, wasActive));
+      if (m.text) toast('Removed “' + esc(shown) + '”.', 'Undo', () => undoRemove(m, wasActive, shown));
     };
-    return api(m.kind === 'resume' ? 'resume-remove' : 'match-remove', { id: id }).catch(() => {}).then(() => { gone(); return api('projects'); }).then(rows => setProjects(rows), () => {}).then(() => {
+    return api(m.kind === 'resume' ? 'resume-remove' : 'match-remove', { id: id, holder: holder() }).catch(() => {}).then(() => { gone(); return api('projects'); }).then(rows => setProjects(rows), () => {}).then(() => {
       if ((route.view === 'placed' || route.view === 'project') && route.id === id) location.hash = '#/';
       else if (route.view === 'project' && W && W.extra === id) { W = null; route = { view: null }; render(); }
       else { drawRail(); drawBanner(); if (route.view === 'home') drawHome(); }
@@ -546,20 +573,20 @@
     toastTimer = setTimeout(() => { el.hidden = true; toastDo = null; }, 9000);
   }
   // Removing is undone by adding the same text again; the server numbers a text by its content, so the address comes back too.
-  function undoRemove(m, wasActive) {
-    return api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text }).then(r => {
+  function undoRemove(m, wasActive, shown) {
+    return api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text, holder: holder() }).then(r => {
       S.mine = S.mine.concat([Object.assign({}, m, { id: r.id })]); saveMine();
       S.removed = S.removed.filter(x => x !== m.id); store('rm.removed', S.removed);
       if (wasActive || (m.kind === 'resume' && !activeId())) { S.active = r.id; store('rm.active', r.id); S.fit = null; }
       return checkMine().then(() => api('projects')).then(rows => {
-        setProjects(rows); toast('“' + esc(m.name) + '” is back.');
+        setProjects(rows); toast('“' + esc(shown || m.name) + '” is back.');
         route = { view: null }; render(); ensureFit();
       });
     }).catch(e => toast('It could not be added again: ' + esc(e.message)));
   }
   function readd(ids) {
     const items = S.mine.filter(m => ids.indexOf(m.id) >= 0 && m.text);
-    return Promise.all(items.map(m => api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text }).then(r => {
+    return Promise.all(items.map(m => api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text, holder: holder() }).then(r => {
       if (r.id !== m.id) { if (S.active === m.id) S.active = r.id; m.id = r.id; }
     }))).then(() => { saveMine(); store('rm.active', S.active); S.fit = null; return checkMine(); }).then(() => api('projects')).then(rows => {
       setProjects(rows); route = { view: null }; render(); ensureFit();
@@ -744,7 +771,8 @@
     return '<span class="years" role="group" aria-label="Years this grant is listed for">' + all.map(p => {
       const here = p.id === W.id, r = here && mine ? mine.rank : fit && fit.ranks ? fit.ranks[p.id] : null;
       return '<a class="years__y" href="' + href(p.id) + '"' + (here ? ' aria-current="page"' : '') + ' title="' + esc(p.id) + '">' + esc(yearLabel(p)) +
-        (S.gradedIds[p.id] ? '<small>graded</small>' : '') + (!p.computational ? '<small>not ranked</small>' : r ? '<small class="years__you">yours ' + ord(r) + '</small>' : '') + '</a>';
+        // A year that ranks nobody says so only from a year that does; on that year's own page the line below says it once.
+        (S.gradedIds[p.id] ? '<small>graded by hand</small>' : '') + (!p.computational ? (W.rank.computational ? '<small>not ranked</small>' : '') : r ? '<small class="years__you">yours ' + ord(r) + '</small>' : '') + '</a>';
     }).join('') + '</span>';
   }
   // Where this project sits in the list it was opened from, with the one before and after.
@@ -776,7 +804,7 @@
   function drawHead() {
     const s = W.subject, m = findMine(s.id), several = twins(s.id).length > 1;
     const meta = s.yours ? ['<span class="youtag">Yours</span>', m ? esc(m.name) : ''] : [esc(instLabel(s.agency)), esc(deptOf(s.dept)), '<span class="pid">' + esc(s.id) + '</span>', yearsHTML()];
-    $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title">' + esc(s.title) + '</h1><p class="ph__meta">' + meta.filter(Boolean).join('<span class="sep">·</span>') + '</p></div>' +
+    $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title">' + esc(s.title) + '</h1><p class="ph__meta dots"><span class="dots__in">' + meta.filter(Boolean).map(x => '<span>' + x + '</span>').join('') + '</span></p></div>' +
       (s.yours ? '<div class="ph__acts"><button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">Remove</button></div>' : '') + '</div>' + setLine();
     $('pgrid').classList.toggle('pgrid--solo', !W.rank.computational);
     drawPbar(); watchHead();
@@ -789,8 +817,9 @@
     if (!r.computational) return '<p class="sets sets--none">Not ranked: the description names no computing work.' + (s.yours ? ' Name the methods, tools or data the work involves and add it again.' : '') + '</p>';
     const held = W.extra && S.held ? S.held[W.extra] : null;
     return '<div class="sets" id="sets"><span class="sets__n">' + many(r.counts.pool, 'resume') + ' ranked</span>' + setsHTML(held && held.passes) +
-      '<button type="button" class="link link--quiet" data-made aria-expanded="' + !!W.made + '" aria-controls="made">How this list was made</button>' +
-      '<a class="link link--quiet" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + '>Compare the three rankers</a></div>' +
+      // The two ways further in stay together when the line wraps.
+      '<span class="sets__more"><button type="button" class="link link--quiet" data-made aria-expanded="' + !!W.made + '" aria-controls="made">How this list was made</button>' +
+      '<a class="link link--quiet" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + '>Compare the three rankers</a></span></div>' +
       '<div class="made" id="made"' + (W.made ? '' : ' hidden') + '>' + madeHTML() + '</div>';
   }
   // The five steps, with what each did for this project. Closed until asked for.
@@ -855,8 +884,7 @@
       '<a class="row__a" href="' + to + '" title="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + '" aria-label="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + ', ranked ' + x.rank + '">' +
         '<span class="row__rank"><b>' + fmt(x.rank) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</span>' +
         '<span class="row__body"><span class="row__who">' + who + '</span><span class="row__terms">' + termsLine(x) + '</span></span>' +
-        (W.rank.graded ? '<span class="row__gr">' + gradeMark(x.grade) + '</span>' : '') +
-        '<span class="row__score">' + bar(w * x.exact, (1 - w) * x.meaning) + '</span></a>' +
+        '<span class="row__score">' + (W.rank.graded ? '<span class="row__gr">' + gradeMark(x.grade) + '</span>' : '') + bar(w * x.exact, (1 - w) * x.meaning) + '</span></a>' +
       (x.yours ? '<span class="row__k"></span>' : '<button type="button" class="keep" data-keep="' + esc(x.id) + '" aria-pressed="' + isKept(W.id, x.id) + '" aria-label="Keep resume ' + esc(x.id) + '" title="Keep (K)">' + keepMark(isKept(W.id, x.id)) + '</button>') + '</li>';
   }
   function drawList(moved) {
@@ -899,11 +927,14 @@
     const nolex = r.computational && s.yours && !s.terms.length ? '<p class="bsec bsec--say">Ranked on meaning only: no recognised term appears word for word in this text.</p>' : '';
     const all = s.terms_in_resumes, first = all.slice(0, 12), more = all.slice(12), n = s.terms.length;
     const kinds = s.signals.length ? '<section class="bsec"><h3>Kinds of computing work it names</h3><dl class="kindlist">' + s.signals.map(k => '<div><dt>' + AREAS[k] + '</dt><dd>' + esc((s.evidence[k] || []).join(', ')) + '</dd></div>').join('') + '</dl></section>' : '';
+    const terms = r.computational && all.length ? '<section class="bsec"><h3>Terms to look for <small>' + fmt(all.length) + ' of its ' + fmt(n) + ' appear in some resume; the rarest count most</small></h3><div class="chips">' + first.map(t => '<span class="chip">' + esc(t) + '</span>').join('') +
+        (more.length ? '<span id="more-terms" class="chips chips--in" hidden>' + more.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</span><button type="button" class="chip chip--more" data-more="more-terms">' + fmt(more.length) + ' more</button>' : '') + '</div></section>' : '';
+    // The description is what a newcomer reads; what the ranker took from it waits behind one closed line,
+    // and one quiet line says that the rows open.
     return '<article class="brief" id="pane-brief">' + stopped + nolex +
       '<section class="bsec"><h3>Description</h3><p class="lead">' + esc(lead.trim()) + '</p>' + (paras.length ? '<div class="rest" id="more-rest" hidden>' + paras.join('') + '</div><button type="button" class="link" data-more="more-rest">Read the rest</button>' : '') + '</section>' +
-      (r.computational && all.length ? '<section class="bsec"><h3>Terms to look for <small>' + fmt(all.length) + ' of its ' + fmt(n) + ' appear in some resume; the rarest count most</small></h3><div class="chips">' + first.map(t => '<span class="chip">' + esc(t) + '</span>').join('') +
-        (more.length ? '<span id="more-terms" class="chips chips--in" hidden>' + more.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</span><button type="button" class="chip chip--more" data-more="more-terms">' + fmt(more.length) + ' more</button>' : '') + '</div></section>' : '') +
-      kinds + '</article>';
+      (r.computational ? '<p class="brief__say">Choose a resume to see why it ranked there.</p>' : '') +
+      (terms || kinds ? '<details class="fine reads"><summary>What the ranker reads from this project</summary>' + terms + kinds + '</details>' : '') + '</article>';
   }
   function textHTML(d, from, to) {
     // Walk the text once, laying highlights and removed-detail markers over it.
@@ -966,7 +997,7 @@
     const pM = part('part--m' + (1 - w ? '' : ' part--off'), '<i class="sw sw--m"></i>', 'Meaning', !(1 - w) ? 'Not used at this mix.' : r.meaning_rank ? ord(r.meaning_rank) + ' closest of ' + fmt(c.meaning) + ' to the project description.' : 'Not compared.',
       1 - w ? '+' + m.toFixed(2) : '', [['Cosine', r.cosine == null ? 'none' : r.cosine.toFixed(3)], ['Scaled within this project', r.meaning.toFixed(2)]]);
     const pE = part('part--e' + (w ? '' : ' part--off'), '<i class="sw sw--e"></i>', 'Exact terms', !w ? 'Not used at this mix.' : d.found.length ? d.found.length + ' of the project’s ' + total + ' terms.' : 'None of the project’s ' + total + ' terms.',
-      w ? '+' + e.toFixed(2) : '', [r.exact_rank ? ['On these alone', ord(r.exact_rank) + ' of ' + fmt(c.exact)] : null, ['BM25', r.bm25.toFixed(2)], ['Scaled within this project', r.exact.toFixed(2)]]);
+      w ? '+' + e.toFixed(2) : '', [r.exact_rank ? ['On these alone', ord(r.exact_rank) + ' of ' + fmt(c.exact)] : null, ['BM25', r.bm25.toFixed(2)], ['Scaled within this project', r.exact.toFixed(2)], ['Words in the resume', fmt(d.words)]]);
     // Eligibility is said only for the exception: a resume in the list because of the setting.
     const pG = g.reason === 'PASS_DEGREE_UNKNOWN' ? part('part--gate', icon('check', 'part__ok'), 'Eligible', 'No degree stated; included by the setting.', '', null) : '';
     // For your own resume: project terms that the resumes ranked above it share and it lacks.
@@ -992,7 +1023,7 @@
       '<section class="score" id="band"><div class="score__head"><h3>Why it ranked here</h3><span class="score__total">Score ' + r.score.toFixed(2) + '</span></div>' +
         '<div class="score__bar">' + bar(e, m) + '</div>' +
         '<ul class="parts">' + pG + (m >= e ? pM + pE : pE + pM) + lack + '</ul>' +
-        '<p class="score__foot"><button type="button" class="link link--quiet" data-nums aria-expanded="' + !!W.nums + '">' + (W.nums ? 'Hide the numbers' : 'Show the numbers') + '</button><span class="score__src nums"' + nums + '>' + many(d.words, 'word') + '</span></p></section>' +
+        '<p class="score__foot"><button type="button" class="link link--quiet" data-nums aria-expanded="' + !!W.nums + '">' + (W.nums ? 'Hide the numbers' : 'Show the numbers') + '</button></p></section>' +
       near +
       '<section class="evid"><div class="evid__head"><h3>The project’s terms in the resume</h3>' + seg('tab', [['evidence', 'Matched terms'], ['full', 'Full text']], W.tab, 'Resume view') + '</div>' +
         '<div class="doc" id="s-doc">' + docHTML(d) + '</div></section></article>';
@@ -1115,8 +1146,11 @@
       $('detail').innerHTML = cmpHTML(got, n); drawLinks();
     }).catch(e => { if (W && W.id === id) $('detail').innerHTML = failure(e); });
   }
+  // A ranker's row is two lines, each cut where the column ends: the degree, then the terms the resume shares,
+  // so two rows with the same degree can be told apart.
+  const cmpTerms = x => (x.top_terms || []).length ? x.top_terms.map(tt => esc(tt.term)).join(' · ') : 'none of its terms';
   function cmpHTML(got, n) {
-    const names = ['Exact terms only', 'Score mix ' + mixShort(got[1].weight), 'Meaning only'];
+    const names =['Exact terms only', 'Score mix ' + mixShort(got[1].weight), 'Meaning only'];
     const graded = got.some(r => r.graded);
     // One sentence names the figure under each heading; the headings then carry the figure alone.
     return '<article class="why" id="pane-cmp"><header class="wh wh--plain"><div class="wh__id"><h2>Three rankers, one project</h2>' +
@@ -1130,7 +1164,7 @@
           : all5 != null && r.mode === 'allow_unknown' ? 'nDCG@5 ' + all5.toFixed(2) : '&nbsp;';
         return '<section class="cmp__col" data-col="' + i + '"><h3 class="cmp__name">' + names[i] + '</h3>' +
           '<p class="cmp__fig">' + fig + '</p>' +
-          '<ol class="cmp__list">' + r.results.map(x => '<li class="cmp__row' + (x.yours ? ' cmp__row--you' : '') + '" data-id="' + esc(x.id) + '"><a href="' + href(W.id, x.id) + '" title="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + '"><span class="cmp__rank">' + x.rank + '</span><span class="cmp__who"><b>' + (x.yours ? 'Your resume' : esc(degreeLine(x))) + '</b></span>' + gradeMark(x.grade) + '</a></li>').join('') + '</ol></section>';
+          '<ol class="cmp__list">' + r.results.map(x => '<li class="cmp__row' + (x.yours ? ' cmp__row--you' : '') + '" data-id="' + esc(x.id) + '"><a href="' + href(W.id, x.id) + '" title="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + '"><span class="cmp__rank">' + x.rank + '</span><span class="cmp__who"><b' + (x.yours ? '' : ' title="' + esc(degreeLine(x)) + '"') + '>' + (x.yours ? 'Your resume' : esc(degreeLine(x))) + '</b><small>' + cmpTerms(x) + '</small></span>' + gradeMark(x.grade) + '</a></li>').join('') + '</ol></section>';
       }).join('') + '</div></article>';
   }
   // The lines between the three lists: one for each resume that is in two neighbouring lists.
@@ -1302,8 +1336,11 @@
         (h && h.at !== 'title' && h.snippet ? '<span class="brow__s">' + (h.in === 'terms' ? 'Term: ' : '') + mark(h.snippet) + '</span>' : '') + '</span>' +
         (best ? yrTag(best.rank) : '') + '</a></li>';
     };
-    // The column of ranks is named once, above the first row.
-    const top = ranks ? '<div class="bl__top"><span class="bl__h">Your rank</span></div>' : '';
+    // The column of ranks is named once, on the heading of the first group that has a rank in it
+    // (alone above the first row only where the list has no heading).
+    let named = false;
+    const label = items => { if (!ranks || named || !items.some(g => bestOf(g.items, ranks))) return ''; named = true; return '<span class="bl__h">Your rank</span>'; };
+    const top = items => { const l = label(items); return l ? '<div class="bl__top">' + l + '</div>' : ''; };
     const list = (items, grouped) => '<ul class="bl">' + items.map(g => rowB(g, grouped)).join('') + '</ul>';
     const by = (x, y) => x.main._k > y.main._k ? 1 : x.main._k < y.main._k ? -1 : 0;
     const filtered = !!(q || (!off && (b.area || b.graded)));
@@ -1313,24 +1350,26 @@
       const parts = foundParts(F, g => off ? !g.ranked : (!b.graded || g.graded) && (!b.area || g.items.some(p => p.computational && p.signals.indexOf(b.area) >= 0)));
       n = parts.reduce((sum, x) => sum + x.items.length, 0);
       html = !n && F.groups.length ? '<p class="fsay">None of the projects found passes the other filters. <button type="button" class="link" data-clear>Clear the filters</button></p>' : foundSays(F, n > 0);
-      html += (n ? top : '') + parts.map(x => (x.head ? (off ? '' : '<h2 class="bg__h bg__h--quiet">' + x.head + '</h2>') : x.say ? '<p class="fsay">' + x.say + '</p>' : '') + list(x.items)).join('');
+      html += parts.map(x => (x.head ? (off ? '' : '<h2 class="bg__h bg__h--quiet"><span>' + x.head + '</span>' + label(x.items) + '</h2>') : x.say ? '<p class="fsay fsay--r"><span>' + x.say + '</span>' + label(x.items) + '</p>' : top(x.items)) + list(x.items)).join('');
     } else {
       const all = browseRows(); n = all.length;
       const yours = filtered ? [] : mineOf('project').map(m => S.byId[m.id]).filter(p => p && (off ? !p.computational : p.computational));
       if (yours.length) html += '<section class="bg"><h2 class="bg__h">Yours</h2><ul class="bl">' + yours.map(p => '<li><a class="brow brow--yours" href="' + href(p.id) + '"><span class="brow__main"><span class="brow__t">' + esc(p.title) + '</span></span></a></li>').join('') + '</ul></section>';
+      // A list in one piece has no heading of its own; under the Yours group it gets one, which carries the column's name.
+      const plain = items => yours.length ? '<h2 class="bg__h">NIH projects' + label(items) + '</h2>' : top(items);
       if (!n) html += '<p class="fsay">No project matches. <button type="button" class="link" data-clear>Clear the filters</button></p>';
       else if (b.sort === 'rank' && ranks) {
         // The same order as the resume's own page: by rank, ties strongest score first.
         const score = {}; ((fit && fit.results) || []).forEach(p => { score[p.id] = p.score; });
         const ranked = all.map(g => ({ g: g, best: bestOf(g.items, ranks) })).filter(x => x.best).sort((x, y) => x.best.rank - y.best.rank || (score[y.best.id] || 0) - (score[x.best.id] || 0) || by(x.g, y.g)).map(x => x.g);
         n = ranked.length;
-        html += top + list(ranked);
-      } else if (b.sort === 'title') html += top + list(all.slice().sort(by));
+        html += plain(ranked) + list(ranked);
+      } else if (b.sort === 'title') html += plain(all) + list(all.slice().sort(by));
       else {
         const groups = {};
         all.forEach(g => { const k = g.main.agency || 'Other'; (groups[k] = groups[k] || []).push(g); });
         const keys = Object.keys(groups).sort((x, y) => groups[y].length - groups[x].length || x.localeCompare(y));
-        html += top + keys.map(k => '<section class="bg"><h2 class="bg__h">' + esc(INST[k] || k) + '<small>' + esc(INST[k] ? k + ' · ' : '') + fmt(groups[k].length) + '</small></h2>' + list(groups[k].sort(by), 'institute') + '</section>').join('');
+        html += keys.map(k => '<section class="bg"><h2 class="bg__h">' + esc(INST[k] || k) + '<small>' + esc(INST[k] ? k + ' · ' : '') + many(groups[k].length, 'project') + '</small>' + label(groups[k]) + '</h2>' + list(groups[k].sort(by), 'institute') + '</section>').join('');
       }
     }
     // The order shown, so a project opened from here can step to the next one.
@@ -1376,7 +1415,11 @@
     let html = '', total = 0, named = false;
     J.items = [];
     // The column of ranks is named once, beside the first heading.
-    const head = (text, cls) => { const r = ranks && !named ? '<span class="jg__r">Your rank</span>' : ''; named = true; return '<p class="' + cls + '"><span>' + text + '</span>' + r + '</p>'; };
+    const head = (text, cls, items) => {
+      const r = ranks && !named && items.some(g => !g.main.yours && bestOf(g.items, ranks)) ? '<span class="jg__r">Your rank</span>' : '';
+      if (r) named = true;
+      return '<p class="' + cls + '"><span>' + text + '</span>' + r + '</p>';
+    };
     const row = g => {
       const p = g.main, i = J.items.length, best = p.yours || !ranks ? null : bestOf(g.items, ranks), to = rowTo(g, best), h = g.hit;
       J.items.push({ id: to });
@@ -1390,15 +1433,15 @@
       html = foundSays(F, total > 0);
       parts.forEach(x => {
         const room = JUMP_MAX - J.items.length; if (room <= 0) return;
-        html += (x.head ? head(x.head, 'jg') : head(x.say, 'fsay')) + x.items.slice(0, room).map(row).join('');
+        html += (x.head ? head(x.head, 'jg', x.items.slice(0, room)) : head(x.say, 'fsay', x.items.slice(0, room))) + x.items.slice(0, room).map(row).join('');
       });
     } else if (q) html = '<p class="fsay">Looking …</p>';
     else {
       // Before anything is typed: where you have just been, then the three projects graded by hand.
       const recent = S.recent.map(id => S.byId[id]).filter(p => p && !p.yours).slice(0, 5).map(one);
       const graded = (S.overview.graded || []).map(g => S.byId[g.id]).filter(Boolean).map(one);
-      if (recent.length) html += head('Recent', 'jg') + recent.map(row).join('');
-      if (graded.length) html += head('Graded by hand', 'jg') + graded.map(row).join('');
+      if (recent.length) html += head('Recent', 'jg', recent) + recent.map(row).join('');
+      if (graded.length) html += head('Graded by hand', 'jg', graded) + graded.map(row).join('');
     }
     J.drawn = true;
     J.sel = Math.min(J.sel, Math.max(0, J.items.length - 1));
@@ -1496,7 +1539,7 @@
         '<li>Mean nDCG@5 across the 1,116 projects that pass the gate. 63,312 project and resume pairs were graded 3, 1 or 0 by an AI judge that could not see which method had ranked them.</li>' +
         '<li>The counts on this page are of NIH listings. NIH lists most grants once for each fiscal year, and each listing is ranked and scored on its own, so the ' + fmt(o.computational) + ' computational listings are ' + fmt(grantTotal()) + ' grants. Everywhere else a grant is one project; where your resume ranks for it is the better year’s rank.</li>' +
         '<li>Three people also graded three projects. They agreed with each other only moderately (ordinal Krippendorff’s alpha 0.45) and with the AI judge less (0.34), so the AI grades are not yet shown to be reliable.</li>' +
-        '<li>The mix was chosen and scored on the same projects, so 25 / 75 being best is a first look, not a proven result.</li>' +
+        '<li>The mix was chosen and scored on the same projects, so 25% exact with 75% meaning being best is a first look, not a proven result.</li>' +
         '<li>The resumes are general job seekers from a public dataset. Few were written for research work, so even a top match can be a loose fit.</li>' +
         '<li>A pasted description is matched on project terms found word for word in it. NIH projects carry terms assigned by NIH, which is a richer signal.</li></ul></details>' +
         (first ? '<p class="eval__go"><a class="btn" href="' + href(first.id) + '">Try the mixes on ' + esc(first.title.split(':')[0]) + '</a></p>' : '') + '</section></div>';
