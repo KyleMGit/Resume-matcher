@@ -2,7 +2,9 @@
 
 Working list for the UI built on top of Kyle's Resume-matcher repo. Tick items off as they land; add new ones under the section they belong to.
 
-**The app:** `Resume-matcher/app/`. Start it from `Resume-matcher/` with `.venv\Scripts\python.exe -B -m app.server`, then open http://127.0.0.1:8765/. It uses the real rankers and real resume text and runs on this machine only.
+**The app:** `Resume-matcher/app/`. Start it from `Resume-matcher/` with `.venv\Scripts\python.exe -B -m app.server`, then open http://127.0.0.1:8765/. It uses the real rankers and real resume text and runs on this machine only, unless started with `--hosted` (see `DEPLOY.md`).
+
+**Read section 7 first.** Sections 1 to 6 are the log of the interface before 2026-12-08. Their engine facts hold, but many of their labels ("New match", the five-step strip, "Stopped at the gate", "Adjust") belong to pages the cut-down interface replaced.
 
 **The mock:** https://claude.ai/artifact/WEDDB4rny9Eu1HTVgCRPaa (source `prototype/app.html`). Older look, invented data. It stays a mock because real resume text must not be published.
 
@@ -36,9 +38,9 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 - [ ] **Terms for pasted text (decide with Kyle).** A pasted description has no NIH-assigned terms, so the app uses the known project terms that occur in it word for word. On one stored abstract that found 43 terms against NIH's 119, with 38 shared. A real term-extraction step would be better.
 - [ ] **Live encoding is close, not identical.** A stored abstract encoded on its own has cosine about 0.99 to its stored vector, and can give a slightly different meaning-only top five. The stored vectors were encoded in batches and the int8 model's output shifts a little with batch contents. Affects pasted descriptions only.
 - [ ] **Pasted matches live in server memory** and are lost when the server stops. The same text gets the same ID again, so a shortlist kept against it reconnects once it is pasted again. Decide whether to save them.
-- [ ] **Why "meaning" ranked a resume is not shown.** Blue highlights explain the exact-term score; nothing explains the amber share. Needs sentence-level similarity, which the repo does not compute.
+- [x] **Why "meaning" ranked a resume is not shown.** Answered on 2026-12-07 by "Closest passages" on an opened resume (section 6).
 - [ ] **Generic NIH terms.** Terms such as "affect", "data" and "work" count as matches. This is how the repo scores; say so in the demo or raise it with Kyle.
-- [ ] **Row headings.** Rows are headed by what the degree gate read ("Bachelor's in engineering", "No degree found"). The dataset's category ("finance", "chef") is shown only inside the resume, labelled as coming from the source dataset.
+- [ ] **Row headings.** Rows are headed by what the degree gate read ("Bachelor's in engineering", "No degree stated"). The dataset's category ("finance", "chef") is no longer shown anywhere.
 - [ ] **"Lenient" degree mode** is not offered in the interface.
 
 ## 3. Still open: design
@@ -48,7 +50,7 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 - [ ] **Area tiles are now ink, not coloured.** Sylph keeps structure in ink. Colour is spent on the two score parts and on "kept". Revisit if it reads as too plain.
 - [ ] **The design-system artifacts are out of date.** Neither "Resume Matcher Design System" nor the Geometric import describes what the app now uses. Write one that records the Sylph-derived tokens and this app's own pieces (score colours, run strip, evidence list).
 - [ ] **The mock artifact still has the old look.**
-- [ ] **Only checked in Edge.** Not yet looked at in Firefox (table corners, the slanted control).
+- [ ] **Only checked in Edge and Chrome.** Not yet looked at in Firefox.
 - [ ] **Light theme only.** Sylph has a dark theme; not adapted.
 - [ ] **Accessibility pass.** Keyboard order, labels and contrast not audited as a whole.
 - [ ] **Narrow layout** stacks correctly but the resume sits far below the list.
@@ -56,15 +58,15 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 
 ## 4. Decisions still open
 
-- [ ] **Who presents, and how?** Assumed: a teammate demos live. The demo rubric maps to the app as: use case (Projects, New match), inputs to outputs (project page), steps (the five-step strip with live counts), modules (How it ranks names each file), evaluation (How it ranks).
+- [ ] **Who presents, and how?** Assumed: a teammate demos live. How each rubric line maps to the app is the table in `DEMO.md`.
 - [ ] **Default mix.** The app uses 25% exact / 75% meaning; the repo's command line defaults to 50/50.
-- [ ] **Where the app lives.** It sits in `Resume-matcher/app/` on local branch `ui-frontend`. Nothing is committed or pushed. Agree with Kyle.
+- [ ] **Where the app lives.** It sits in `Resume-matcher/app/`, committed on branch `ui-frontend`. Whether it joins Kyle's main line is still to agree with him.
 - [ ] **"Copy as text" format.**
 
 ## 5. Setup and housekeeping
 
 - [ ] **Embeddings are tied to a data fingerprint.** Kyle's embedding files were copied into `Resume-matcher/data/embeddings/` under the names this machine's cleaned data expects. If the cleaned data is rebuilt, the names change and the files must be copied in again. Never run the cleaning or build scripts casually.
-- [ ] **Scripted walk-through.** 36 checks through headless Edge, in `Resume-matcher/_scratch/ui-walkthrough/drive.js` (run with `node drive.js` while the server is freshly started). Screenshots are in a temporary folder that a reboot can clear.
+- [x] **Scripted walk-through.** 119 checks through headless Chrome or Edge, in `app/tests/drive.js`, and 47 screenshots from `app/tests/shots.js`. The commands are in `HANDOFF.md`.
 - [x] **Mock build step.** `node build.js` inside `prototype/`.
 
 
@@ -87,7 +89,7 @@ Flows: https://claude.ai/artifact/Rvufkw3H6JY8Fetzr4BShj
 - Paste a resume: read, gated, encoded and placed in every project's list, then opened inside one. Details in `HANDOFF.md`. 47 scripted checks pass.
 - Demo flow written and walked: `DEMO.md`.
 - The language model encodes text differently on Apple silicon; the app now measures this at start-up and says so on New match. See `HANDOFF.md`, "Encoder and processor".
-- [ ] Ben has not yet looked at the paste-a-resume pages. They are a first full draft.
+- [x] Ben has not yet looked at the paste-a-resume pages. He has now (2026-12-08): they are part of the draft he chose, rebuilt as "Add a resume or project" and "Yours".
 - [ ] A pasted resume keeps the person's name. Decide whether that matters behind a password.
 - [x] `app/tests/` fills with browser profiles (`edgeprof*`) and screenshots when the tests run. `Dockerfile.dockerignore` now keeps the folder out of the image.
 - [ ] The earlier check line "pasted copy, meaning only, same top 5: False" still prints False with a 0.99 encoder. It was already listed above as "live encoding is close, not identical".
@@ -123,3 +125,15 @@ New ideas, built as the same draft:
 - [x] **A skyline for a pasted resume.** Its rank in every list as one drawing, best first, with a line naming the institutes where it places most often. Not grouped by institute.
 - [x] **"What would move it up."** Shown when a pasted resume is open inside a project.
 - [x] **Compare two resumes.** "Compare with 2nd" on an open resume; `#/p/<id>/r/<a>/vs/<b>`.
+
+## 7. The cut-down interface, 2026-12-08
+
+Ben chose the sparest of three drafts; three inspectors walked it, and their findings became the cut list in `design-pass/CUTS-C.md`, built in four rounds and merged as `f9fad3b`. What changed is summarised in `HANDOFF.md`, "State of the work"; the demo in `DEMO.md` is rewritten for it. 119 scripted checks pass and the rankings still equal Kyle's model.
+
+Follow-ups, none of them fixed:
+
+- [ ] **The first ranking after a restart takes about 12 seconds.** Later ones are quick. For a demo, open a project once beforehand.
+- [ ] **A lost holder token strands its items.** A resume or project added under a token the browser later loses (cleared site data, a private window closed) stays in server memory until the restart, and nobody can remove it.
+- [ ] **PDF upload needs `pypdf`.** It is not installed here and not in `app/Dockerfile`, so the page says ".docx or .txt (PDF not yet)". The server offers PDF by itself once the package is there.
+- [ ] **The hosted sign-in page falls back to the system font.** Its font is embedded in the page, and the content policy has no `font-src` for it. Allowing it is one more entry in the policy in `app/server.py` (`font-src 'self' data:`), a change to a security header, so it was left for a decision.
+- [ ] **`drive.js` fails against a cold server.** Run from the main checkout with a brand-new browser profile, it failed two timing-dependent steps on 2026-12-08, while the same script from the worktree passed 119 of 119 against the same server. The new profile is not the cause: an unchanged copy with a new profile passed 119 of 119 against a server that had been in use. A server started seconds earlier is: the same copy stopped after 34 checks at line 137, where "Show 10" gets the default 8-second wait and the next line reads the eighth row. Most waits in the script are 8 seconds or a fixed pause, which a cold or busy server outlasts. Until they are lengthened, run it against a server that has already ranked something.

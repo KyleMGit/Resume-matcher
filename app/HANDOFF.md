@@ -14,12 +14,12 @@ From the repository root, with `data/`, `models/` and `.venv` in place (they are
 
     .venv\Scripts\python.exe -B -m app.server            # http://127.0.0.1:8765/
     .venv\Scripts\python.exe -B -m app.check             # top five identical to HybridRetrievalModel, all 1,116 projects
-    node app\tests\drive.js                              # 58 interaction checks in headless Edge; exit 0 = all pass
-    node app\tests\shots.js <folder>                     # 19 redacted screenshots + visible-word count per page
+    node app\tests\drive.js                              # 119 interaction checks in headless Chrome or Edge, one PASS or FAIL line each; exit 0 = all pass
+    node app\tests\shots.js <folder>                     # 47 redacted screenshots + visible-word count per page
 
-On Ben's Mac (set up 2026-12-07) use `.venv-x86/bin/python` in place of `.venv\Scripts\python.exe`: see "Encoder and processor" below. Port 8765 is taken there by another program, so add `--port 8792` and run the tests with `RM_BASE=http://127.0.0.1:8792`. The tests find Chrome on a Mac; `RM_BROWSER` names another browser.
+Both test scripts now aim at `http://127.0.0.1:8803` (the design worktree's port) unless `RM_BASE` says otherwise, so always set it: `RM_BASE=http://127.0.0.1:8765` for the default port. On Ben's Mac (set up 2026-12-07) use `.venv-x86/bin/python` in place of `.venv\Scripts\python.exe`: see "Encoder and processor" below. Port 8765 is taken there by another program, so the server runs with `--no-browser --port 8792` and the tests with `RM_BASE=http://127.0.0.1:8792`. The tests find Chrome on a Mac; `RM_BROWSER` names another browser.
 
-The test scripts need the server running and Node 22+. They leave pasted descriptions in server memory, so restart the server afterwards. If `app/cache/display.json` is missing, titles show in cleaned lower case; `python -B -m app.fetch_display` rebuilds it from the public NIH API.
+The test scripts need the server running and Node 22+. `drive.js` takes about three minutes and `shots.js` about four; the 47th screenshot is the sign-in page, taken only where `review/dev/login.html` (that page rendered to a file) exists. Run them against a server that has already ranked something: a just-started server is slow enough to fail `drive.js` (see `OPEN-ITEMS.md`, section 7). They keep a browser profile and scratch files in `review/` at the repository root (kept out of Git by this clone's `.git/info/exclude`, not by `.gitignore`), and they leave invented resumes and projects in server memory, so restart the server afterwards. If `app/cache/display.json` is missing, titles show in cleaned lower case; `python -B -m app.fetch_display` rebuilds it from the public NIH API.
 
 ## Rules that must hold
 
@@ -30,9 +30,9 @@ The test scripts need the server running and Node 22+. They leave pasted descrip
 
 ## Design decisions Ben has made
 
-- Palette is the first prototype's: paper `#f5f6f8`, ink `#111827`, blue `#3b82f6` (accent and exact terms), orange `#db5a00` (meaning). Green marks "kept" only. "I don't want the sylph green."
-- From Ben's Sylph design system keep only type (Hanken Grotesk, IBM Plex Mono), the slanted segmented control, the table, radii (6/8/12) and motion.
-- Low density: each page shows one default view and the rest sits behind a click. Do not add information to a page without removing some. `shots.js` prints visible words per page; use it.
+- White pages ruled with hairlines, a grey rail. Each colour has one job: blue (`#2563eb`) is exact terms, orange (`#dd5a06`) is meaning, yellow is what is yours, and red appears only in the band for something the server lost and in error notes. "Kept" is ink, not green. "I don't want the sylph green."
+- One typeface, Hanken Grotesk (IBM Plex Mono is gone), in four sizes, 14, 16, 18 and 24 px (`--t-meta`, `--t-body`, `--t-sec`, `--t-title`; the first screen's headline alone is 38), and two weights, 400 and 600. Radii 6 and 10. The slanted control and the table from Sylph are gone.
+- Low density: each page shows one default view and the rest sits behind a click. Do not add information to a page without removing some. Ben chose the sparest of three drafts and then asked to "cut it down" further; of the denser ones he said "information overload". `shots.js` prints visible words per page; use it.
 - Process rules: flows before UI, say each thing once per page, nested radii are concentric, verify visually in passes.
 - The resume page must answer "why was this person chosen" first.
 
@@ -40,24 +40,33 @@ The test scripts need the server running and Node 22+. They leave pasted descrip
 
 | File | What |
 |---|---|
-| `app/engine.py` | Wraps the gates, BM25, vectors and blend; adds per-part ranks, a live "reading" of pasted text, stable ids for pasted matches |
-| `app/server.py` | Standard-library HTTP server. Local mode (127.0.0.1 only) and hosted mode (password, sessions, lockout) |
-| `app/static/app.js` | All pages. `drawProjects`, `drawWork`/`drawRun`/`drawCands`, `briefHTML`, `resumeHTML`/`docHTML`/`mapHTML`, `drawNew`/`drawReading`, `drawShort`, `drawHow` |
-| `app/static/app.css` | Tokens at the top. Later blocks ("Density pass", "Round 3", "Resume layouts", "Why this resume") override earlier ones; a tidy-up into one pass is owed |
+| `app/engine.py` | Wraps the gates, BM25, vectors and blend; adds per-part ranks, a live "reading" of pasted text, stable ids for pasted matches. Each added resume or project is held for the browsers that added it (`self.holders`, `_hold`, `_release`) and dropped when its last holder removes it |
+| `app/finder.py` | The find box and the All projects filter (`Finder.find`): searches titles, departments, institutes, grant numbers, NIH terms and descriptions; ignores words of asking, forgives a misspelling, puts a typed phrase first. It does not touch how resumes are scored |
+| `app/files.py` | Reads the text out of an uploaded .txt or .docx file; .pdf only where `pypdf` is installed, which it is not yet |
+| `app/server.py` | Standard-library HTTP server. Local mode (127.0.0.1 only) and hosted mode (password, sessions, lockout). Every JSON answer carries `X-Started`, a token for this run of the server, which is how an open page notices a restart. A browser's holder token must match `HOLDER` |
+| `app/static/app.js` | All pages, by hash route. Shell: `api`, `recheck`, `holder`, `drawRail`, `drawBanner`, `parse`, `render`. First screen and Yours: `drawHome`, `drawDesk`. Adding: `drawAdd`, `drawReading`, `drawPlaced`. A project: `drawProject`, `setsHTML`, `yearsHTML`, `drawList`/`rowHTML`, `drawFoot`, `briefHTML`, `showDetail` (an opened resume), `vsHTML` (two resumes), `showCompare` (three rankers). The rest: `drawBrowse` (All projects), `drawJump`/`foundList` (find box), `drawShort`, `drawHow` |
+| `app/static/app.css` | One pass, tokens at the top (colours, the four sizes, two radii), each block headed by a comment saying what it is for |
 | `app/Dockerfile`, `app/DEPLOY.md` | Hosted build and instructions |
-| `app/tests/` | `drive.js`, `shots.js` |
+| `app/tests/` | `drive.js`, `shots.js`, and `fixtures/` (an invented resume and project) |
+| `design-pass/` | The briefs for the three drafts and `CUTS-C.md`, the cut list the shipped interface was built from |
 
 ## State of the work
 
-Done and verified (58 checks pass, rankings identical to Kyle's model):
-- **What the walk in Chrome asked for** (2026-12-07, second session; a full rough draft that Ben has not yet looked at). The list of what and why is section 6 of `OPEN-ITEMS.md`.
+Done and verified (119 checks pass, rankings identical to Kyle's model):
+- **The cut-down interface** (2026-12-08; merged as `f9fad3b`). Ben chose the sparest of three drafts ("This looks a lot better"); three inspectors then walked it, and their findings became one cut list, `design-pass/CUTS-C.md`, which this pass built. What a new session should know:
+  - *Less on every page.* The five-step strip, the "Looking for" row and "Adjust" are gone. A project is its title, one settings line ("781 resumes ranked", the degree setting, the score mix, "How this list was made", "Compare the three rankers") and the list. Pages: the first screen or Yours (`#/`), All projects (`#/projects`), a project (`#/p/<id>`), Add (`#/add/resume`, `#/add/project`), an added resume's placement (`#/r/<id>`), Shortlist, How it ranks.
+  - *A grant is one project.* NIH lists most grants once a year; the interface counts 708 grants where it counted 1,116 listings, with a year switch on the project page. Only How it ranks still counts listings, and says so.
+  - *Forgiving search, per-browser holders, restarts.* The find box (`/` on any page) goes through `app/finder.py`. Each browser keeps a token (`rm.holder` in local storage) and sends it when adding or removing, so one person's Remove does not take away what another also added. An open page notices a restart and offers to add again what the server lost.
+  - *The hosted sign-in page* is restyled to match (markup and styles of `LOGIN_PAGE` only; the checks behind it are unchanged).
+  - The older entries below are kept for their engine facts. Their labels, pages and routes ("New match", `#/new/resume`, `#/fit/<id>`, the strip) are the old interface's.
+- **What the walk in Chrome asked for** (2026-12-07, second session). The list of what and why is section 6 of `OPEN-ITEMS.md`.
   - *Hand grades in the app.* `app/cache/grades.json` (`{project: {resume id: 3, 1 or 0}}`, three projects, made from the team's grading workbook; not in Git, and **not yet in the data bundle**). Where a project has grades, each row shows its grade and the list shows its nDCG@5, worked out as `scripts/checks/relevance_eval.py` does (`Engine._graded`). Without the file the app runs the same and shows no grades.
   - *Closest passages.* `Engine.passages` cuts a resume into passages of about 45 words, encodes each, and returns the three closest to the project. It explains the meaning score but is not how the score is made, and the page says so. About 2.5 seconds for a resume the first time, then held in memory (200 resumes). Hidden where the encoder check reads below 0.95.
   - *Three rankers side by side* (`#/p/<id>/compare`), *two resumes side by side* (`#/p/<id>/r/<a>/vs/<b>`), and for a pasted resume its rank in every list as one drawing plus "what would move it up".
   - *Presenter mode* (`?demo`, arrow keys stepping through the demo) was built and removed the same day: Ben found it odd and wants the demo given in the ordinary view. It is in commit `76abe9c` if wanted again.
   - The project page head shrinks to one line while a resume is open; "Terms to look for" lead with the rarest; rows show their heaviest terms and where they stood before the last change of mix; the Degree gate and Blend steps open their own setting; the three-way resume layout switch is gone (side by side was kept).
-- **Paste a resume** (2026-12-07). New match has two directions: "Work that needs people" and "A resume to place" (`#/new/resume`). A pasted resume is cleaned and gated as stored ones were, encoded, and placed in every computational project's list (`#/fit/<id>`, `Engine.fit`). Opening a row shows it inside that project's ranked list with the same "Why" block (`rank(..., extra=id)`). `app.check` proves the two agree for all 1,116 projects. Four invented example resumes are in `app.js` (`RESUMES`). Held in memory only, 40 at most.
-- **Demo flow** (2026-12-07): `app/DEMO.md`, walked three times by script with identical numbers.
+- **Paste a resume** (2026-12-07). New match has two directions: "Work that needs people" and "A resume to place" (`#/new/resume`). A pasted resume is cleaned and gated as stored ones were, encoded, and placed in every computational project's list (`#/fit/<id>`, `Engine.fit`). Opening a row shows it inside that project's ranked list with the same "Why" block (`rank(..., extra=id)`). `app.check` proves the two agree for all 1,116 projects. Four invented example resumes are in `app.js` (`RESUMES`). Held in memory only, 400 at most (`MAX_TRIED`).
+- **Demo flow**: `app/DEMO.md`, rewritten 2026-12-08 for the cut-down interface and walked twice by script with identical labels and numbers.
 - Projects list, project page with the five-step strip and "Looking for" row, ranked list, shortlist, New match with live reading, How it ranks with the nDCG chart.
 - Resume page: "Why it ranked Nth of 781" (eligible, meaning, exact terms, each with rank on that part alone and its contribution), then the evidence.
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
@@ -83,7 +92,7 @@ Not verified:
 
 The 8-bit ModernBERT model does not give the same numbers on every processor. Measured on Ben's Mac (M4 Max) on 2026-12-07 by re-encoding ten stored resumes: an Apple-silicon Python gives vectors with cosine 0.74 to 0.81 to the stored ones, and their similarity to projects falls from about 0.40 to about 0.21. Under Intel emulation (`.venv-x86`, an x86-64 Python run through Rosetta) the same test gives 0.99. Ben's Windows laptop gave 0.99 on 2026-12-06.
 
-Stored rankings do not depend on this. Anything encoded live does: on a mismatched machine a pasted description or resume scores low on meaning. `Engine.encoder_agreement()` measures it at start-up, the server prints it, and New match shows a notice when it is under 0.95. Check that line on any new machine or host before trusting pasted text there.
+Stored rankings do not depend on this. Anything encoded live does: on a mismatched machine a pasted description or resume scores low on meaning. `Engine.encoder_agreement()` measures it at start-up, the server prints it, and the Add page shows a notice when it is under 0.95. Check that line on any new machine or host before trusting pasted text there.
 
 ## Things that bit this session
 
