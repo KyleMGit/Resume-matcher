@@ -14,7 +14,7 @@ From the repository root, with `data/`, `models/` and `.venv` in place (they are
 
     .venv\Scripts\python.exe -B -m app.server            # http://127.0.0.1:8765/
     .venv\Scripts\python.exe -B -m app.check             # top five identical to HybridRetrievalModel, all 1,116 projects
-    node app\tests\drive.js                              # 47 interaction checks in headless Edge; exit 0 = all pass
+    node app\tests\drive.js                              # 59 interaction checks in headless Edge; exit 0 = all pass
     node app\tests\shots.js <folder>                     # 19 redacted screenshots + visible-word count per page
 
 On Ben's Mac (set up 2026-12-07) use `.venv-x86/bin/python` in place of `.venv\Scripts\python.exe`: see "Encoder and processor" below. Port 8765 is taken there by another program, so add `--port 8792` and run the tests with `RM_BASE=http://127.0.0.1:8792`. The tests find Chrome on a Mac; `RM_BROWSER` names another browser.
@@ -49,7 +49,13 @@ The test scripts need the server running and Node 22+. They leave pasted descrip
 
 ## State of the work
 
-Done and verified (47 checks pass, rankings identical to Kyle's model):
+Done and verified (59 checks pass, rankings identical to Kyle's model):
+- **What the walk in Chrome asked for** (2026-12-07, second session; a full rough draft that Ben has not yet looked at). The list of what and why is section 6 of `OPEN-ITEMS.md`.
+  - *Hand grades in the app.* `app/cache/grades.json` (`{project: {resume id: 3, 1 or 0}}`, three projects, made from the team's grading workbook; not in Git, and **not yet in the data bundle**). Where a project has grades, each row shows its grade and the list shows its nDCG@5, worked out as `scripts/checks/relevance_eval.py` does (`Engine._graded`). Without the file the app runs the same and shows no grades.
+  - *Closest passages.* `Engine.passages` cuts a resume into passages of about 45 words, encodes each, and returns the three closest to the project. It explains the meaning score but is not how the score is made, and the page says so. About 2.5 seconds for a resume the first time, then held in memory (200 resumes). Hidden where the encoder check reads below 0.95.
+  - *Three rankers side by side* (`#/p/<id>/compare`), *two resumes side by side* (`#/p/<id>/r/<a>/vs/<b>`), and for a pasted resume its rank in every list as one drawing plus "what would move it up".
+  - *Presenter mode.* Add `?demo` to the address: no sidebar, and the arrow keys (or Page Down and Page Up) step through the 17 steps of `DEMO.md`, pressing the page's own controls. `STEPS` in `app.js`.
+  - The project page head shrinks to one line while a resume is open; "Terms to look for" lead with the rarest; rows show their heaviest terms and where they stood before the last change of mix; the Degree gate and Blend steps open their own setting; the three-way resume layout switch is gone (side by side was kept).
 - **Paste a resume** (2026-12-07). New match has two directions: "Work that needs people" and "A resume to place" (`#/new/resume`). A pasted resume is cleaned and gated as stored ones were, encoded, and placed in every computational project's list (`#/fit/<id>`, `Engine.fit`). Opening a row shows it inside that project's ranked list with the same "Why" block (`rank(..., extra=id)`). `app.check` proves the two agree for all 1,116 projects. Four invented example resumes are in `app.js` (`RESUMES`). Held in memory only, 40 at most.
 - **Demo flow** (2026-12-07): `app/DEMO.md`, walked three times by script with identical numbers.
 - Projects list, project page with the five-step strip and "Looking for" row, ranked list, shortlist, New match with live reading, How it ranks with the nDCG chart.
@@ -57,13 +63,13 @@ Done and verified (47 checks pass, rankings identical to Kyle's model):
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The Docker image has never been built. The hosted app has never been used in a browser over HTTPS. `fly.toml` was written by hand and has not been run through `fly`.
+- The hosted app has never been used in a browser over HTTPS. On 2026-12-07 Ben created the Fly.io app `resumematcher` and the image built and deployed, but the server refused to start: `RM_HOSTS` was right, so the password set was shorter than 12 characters. Setting a longer one (`fly secrets set RM_PASSWORD=… -a resumematcher`) restarts it. The image on Fly predates the second session's work; `fly deploy` again to update it.
 - Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
 ## Open decisions (Ben's)
 
-1. **Resume layout.** Three are switchable above the resume card (`S.prefs.layout`: `side`, `stack`, `read`). Ben found side by side unclear before the "Why" block was added and has not picked since. When he does, delete the switch and the other two.
+1. **Resume layout.** Settled 2026-12-07: side by side. The switch and the other two layouts are removed from `app.js`; their styles (`.stack`, `.readr`, `.opts`) are still in `app.css`, unused.
 2. **Go live.** Plan: domain from Cloudflare Registrar (about $11.17 a year), host on Fly.io (1 GB shared machine, $6.70 a month, less a $5 monthly allowance). Ben has not yet bought the domain or run `fly auth login`. Then: `fly launch` with `app/Dockerfile`, set `RM_PASSWORD` and `RM_HOSTS` as secrets, one machine only, add the DNS record. Vercel was considered and rejected (no long-running server, size limits).
 3. **Slide mismatches to settle with the team:** the slide says scores are normalised as score / max, but `HybridRetrievalModel.normalize` is min-max for cosine (BM25 is from zero); the slide's "39 of 40 degree matches correct" is not shown in the app; New match offers uses ("fill a role", "find a collaborator") beyond the slides' SCI-students-to-Pitt-research use case.
 

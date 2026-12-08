@@ -609,6 +609,106 @@ button.chip--hit[aria-pressed="true"] { background: var(--exact); color: #fff; }
 .ledger td.fit__rank b { font: 600 15px/1.2 var(--mono); letter-spacing: -0.02em; } .ledger td.fit__rank small { font-size: 12px; }
 .cand__title .pill { height: 18px; margin-right: 8px; padding: 0 7px; font-size: 11.5px; vertical-align: 1px; }
 
+/* ---------- 2026-12-07: what the walk in Chrome asked for ---------- */
+/* Projects: where to start. */
+.desk__h { margin: 22px 0 10px; font: 600 14px/1.4 var(--sans); color: var(--fg); }
+#desk:not(:empty) { margin: 18px 0 22px; }
+
+/* The list: a hand grade, the heaviest terms and the last move on each row; the list and its foot scroll together. */
+.cands__scroll { min-height: 0; overflow-y: auto; }
+.cands__list { overflow: visible; padding-bottom: 12px; }
+.cands__foot { margin: 0; padding: 0 16px 28px 28px; } .cands__foot .btn { width: 100%; justify-content: center; }
+.graded { margin: 0; padding: 10px 16px 10px 28px; border-bottom: 1px solid var(--border); background: var(--card-2); font-size: 12.5px; line-height: 1.6; color: var(--fg-3); }
+.graded b { font-weight: 600; color: var(--fg); }
+.graded__key { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; } .graded__key .grade { margin-left: 6px; }
+/* Grades are status, so they are round and in ink: full for relevant, grey for partly, an outline for not. */
+.grade { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font: 600 11px/1 var(--mono); }
+.grade--3 { background: var(--fg); color: #fff; } .grade--1 { background: var(--surface-3); color: var(--fg); } .grade--0 { box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-4); }
+.cand__top { display: flex; align-items: center; gap: 8px; min-width: 0; } .cand__top .cand__title { flex: 1 1 auto; min-width: 0; }
+.cand__sub { display: flex; align-items: baseline; gap: 8px; }
+.cand__terms { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cand__was { flex: none; font: 500 11.5px/1.4 var(--sans); color: var(--fg-3); } .cand__was--up, .cand__was--new { color: var(--fg); }
+/* Rows carry one more line now, so they sit closer: five still fit a laptop screen. */
+.cands .cand { padding: 9px 8px 11px 12px; } .cands .cand + .cand { margin-top: 2px; } .cands .cand__score { margin-top: 5px; }
+.cands__list { padding-top: 6px; }
+.graded { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; } .graded > span:first-child { white-space: nowrap; }
+.near mark, .fit__text mark { padding: 1px 4px; border-radius: 3px; background: var(--mark-bg); color: var(--mark-fg); font-weight: 600; }
+.sheet__id .sheet__grade { display: flex; margin: 4px 0 0; }
+
+/* The steps that have a setting are buttons. */
+button.step { border-width: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.step:hover { background: var(--table-hover); } button.step:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.adjust__note { flex: 1 1 280px; align-self: end; margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-3); } .adjust__note b { font-weight: 600; color: var(--fg); }
+
+/* With a resume open, the page head is one line, so the resume has the height (a projector is 720 px tall). */
+#work.work--open .whead { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 6px; padding-top: 10px; }
+#work.work--open .whead > .run, #work.work--open .whead > .adjust { grid-column: 1 / -1; }
+#work.work--open .whead > .run { margin-top: 8px; }
+#work.work--open #whead .meta, #work.work--open #whead .whead__kinds { display: none; }
+#work.work--open #whead .h1 { max-width: none; font-size: 17px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#work.work--open .whead > .back { font-size: 0; gap: 0; padding: 0 6px; }
+#work.work--open .step { padding-top: 7px; padding-bottom: 7px; }
+#work.work--open .work { margin-top: 12px; }
+#work.work--open .reader { padding-top: 20px; }
+
+/* The resume sheet: its hand grade, what would move a pasted one up, and the closest passages. */
+.sheet__grade { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.why__row > svg.i { margin-top: 3px; justify-self: center; color: var(--fg-3); }
+.why__row .chip { height: 22px; margin: 2px 0; }
+.near { padding: 18px 32px 20px; border-top: 1px solid var(--border); }
+.near__head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; } .near__head .h3 { display: inline-flex; align-items: center; gap: 8px; }
+.near__row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; padding: 2px 0 2px 12px; border-left: 3px solid var(--meaning); }
+.near__row + .near__row { margin-top: 12px; }
+.near__row p { margin: 0; font-size: 14px; line-height: 1.65; color: var(--fg-2); overflow-wrap: anywhere; }
+.near__n { padding-top: 2px; font-weight: 600; color: var(--meaning); }
+.near__note { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--fg-4); }
+.map__near { position: absolute; bottom: 0; height: 4px; min-width: 3px; border-radius: 2px; background: var(--meaning); pointer-events: none; }
+
+/* Two resumes side by side. */
+.vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.vs__col { display: grid; gap: 14px; align-content: start; min-width: 0; padding: 22px 32px 26px; } .vs__col + .vs__col { border-left: 1px solid var(--border); }
+.vs__head { display: flex; align-items: center; gap: 14px; min-width: 0; } .vs__head:hover b { text-decoration: underline; }
+.vs__id { display: grid; min-width: 0; } .vs__id b { font-size: 15px; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vs__id small { font-size: 12.5px; color: var(--fg-3); }
+.vs .band__bar { margin: 0; } .vs .facts dt { display: inline-flex; align-items: center; gap: 6px; }
+.vs__h { margin: 4px 0 0; font: 500 12.5px/1.4 var(--sans); color: var(--fg-3); }
+.vs__none { margin: 0; font-size: 13px; color: var(--fg-4); }
+.vs__both { display: grid; gap: 10px; padding: 18px 32px 26px; border-top: 1px solid var(--border); }
+
+/* The three rankers: three lists, and a line for each resume two neighbours share. */
+.cmp { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 64px; padding: 22px 32px 30px; border-top: 1px solid var(--border); }
+.cmp__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cmp__lines path { fill: none; stroke: var(--fg-5); stroke-width: 1.5; transition: stroke 120ms linear, opacity 120ms linear; }
+.cmp[data-lit] path { opacity: 0.25; } .cmp[data-lit] path.on { opacity: 1; stroke: var(--fg); stroke-width: 2; }
+.cmp__name { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 14px/1.4 var(--sans); color: var(--fg); }
+.cmp__fig { margin: 2px 0 12px; min-height: 38px; font-size: 12.5px; line-height: 1.45; color: var(--fg-3); } .cmp__fig b { font-size: 14px; color: var(--fg); }
+.cmp__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cmp__row a { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: var(--r); background: var(--card-3); font-size: 13px; color: var(--fg); }
+.cmp__row a:hover, .cmp__row.on a { background: var(--table-selected); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cmp__rank { font: 500 12px/1 var(--mono); color: var(--fg-4); } .cmp__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A pasted resume: its rank in every list, and what was read from it. */
+.ledger td small.fit__terms { color: var(--fg-3); }
+.sky { margin: 0 0 20px; } .sky__plot { position: relative; height: 96px; border-bottom: 1px solid var(--border); }
+.sky__plot svg { display: block; width: 100%; height: 100%; } .sky__plot path { fill: var(--fg); opacity: 0.8; }
+.sky__line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line-strong); }
+.sky__line span { position: absolute; right: 0; top: 3px; padding-left: 4px; background: var(--background); font: 500 11px/1 var(--sans); font-style: normal; color: var(--fg-4); }
+.sky__note { display: grid; gap: 2px; margin: 8px 0 0; font-size: 12.5px; color: var(--fg-3); } .sky__note b { font-weight: 600; color: var(--fg); }
+.fit__read { max-width: 760px; } .fit__text { margin-top: 12px; max-height: 360px; overflow-y: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); }
+
+/* Presenter mode (?demo): no sidebar, and a bar that names the step. */
+html.presenting .rail { display: none; } html.presenting .shell { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 56px); }
+html.presenting .page--fill { height: calc(100vh - 56px); }
+html.presenting .compose textarea { height: calc(100vh - 350px); }
+.demo { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px; background: var(--fg); color: #fff; font-size: 15px; }
+.demo__beat { display: inline-flex; align-items: baseline; gap: 8px; flex: none; font-size: 13px; color: rgba(255, 255, 255, 0.72); } .demo__beat b { font-weight: 600; color: #fff; }
+.demo__say { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.demo__n { flex: none; font-size: 12.5px; color: rgba(255, 255, 255, 0.72); }
+.demo__go { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--r); background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+.demo__go:disabled { opacity: 0.35; cursor: default; } .demo__go--next svg { transform: scaleX(-1); }
+@media (max-width: 860px) {
+  .cands__scroll { overflow: visible; } .vs, .cmp { grid-template-columns: minmax(0, 1fr); gap: 20px 0; } .vs__col + .vs__col { border-left: 0; border-top: 1px solid var(--border); } .cmp__lines { display: none; }
+}
+
 /* Skeletons: still, drawn at the final geometry. */
 .sk { display: block; height: 12px; border-radius: 4px; background: var(--muted); }
 .sk + .sk { margin-top: 10px; }

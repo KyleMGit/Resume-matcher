@@ -213,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({})
             if name == 'resume':
                 return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
+            if name == 'passages':
+                return self.send_json(ENGINE.passages(get('id'), get('subject')))
             if name == 'match' and body is not None:
                 if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
                     return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)

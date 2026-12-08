@@ -102,24 +102,24 @@ Fixed during the walk:
 - [x] "What gets read" on the resume side of New match broke into one word per line.
 - [x] Switching sides on New match while a reading was on its way raised a script error.
 
-To improve, most useful for the demo first:
+To improve, most useful for the demo first. All built the same day as a first full draft and looked at in Chrome at 1280 by 720; Ben has not yet seen them.
 
-- [ ] **The project page does not fit a projector.** At 1280 by 720 the title, "Looking for" row and five steps take 312 px and the open resume gets 265 px, so "Why it ranked" is never seen whole. Shrink the header to one line while a resume is open, or let the whole page scroll.
-- [ ] **"Terms to look for" opens with noise.** The list is alphabetical, so ENACT shows address, adopted, agreement, american. Order by weight so informatics, data quality and health records lead.
-- [ ] **Ranked rows cannot be told apart.** Two rows read "Bachelor's in computer science an…" with 0.88 and 0.87 and near-identical bars. Add a second line with the two or three heaviest matched terms.
-- [ ] **A change of mix leaves no trail.** Rows reorder but nothing says who moved. Mark each row "was 4th" after a change, and show the mix's nDCG@5 beside the control.
-- [ ] **Two switches both begin "Side by side"** (resume layout, and evidence view), one above the other. Settle the layout and delete its switch.
-- [ ] **Where a pasted resume would rank:** rows do not say why (the heaviest shared terms are already returned); two different grants share one title; "Passes computin…" is cut off; "473 ms to encode" is a timing, not a fact about meaning; the pasted text and what the gate read cannot be reopened; half the width is empty.
-- [ ] **Projects opens as a flat list of 1,116 titles.** No sentence says what the app does and nothing suggests where to start. Add three "start here" tiles (the hand-graded projects).
-- [ ] **Adjust sits apart from the steps it changes.** Let step 2 and step 5 open their own setting.
-- [ ] The sidebar marks "Projects" while a pasted resume is open inside a project.
+- [x] **The project page does not fit a projector.** At 1280 by 720 the title, "Looking for" row and five steps took 312 px and the open resume got 265 px. The header now shrinks to the title and the five steps while a resume is open (123 px).
+- [x] **"Terms to look for" opens with noise.** Was alphabetical; now the rarest terms lead (ENACT: clinical decision making, individual patient, lifestyle factors, natural language processing).
+- [x] **Ranked rows cannot be told apart.** Each row has a second line with its three heaviest matched terms.
+- [x] **A change of mix leaves no trail.** Rows say "was 3rd" or "new to the top 5" after a change, and the settings row gives the mix's nDCG@5.
+- [x] **Two switches both begin "Side by side".** Side by side kept; the layout switch is deleted. The evidence switch now reads "Matched terms" and "Full text".
+- [x] **Where a pasted resume would rank:** rows say which terms are shared and show the grant number; the cut-off and the timing are gone; "What was read from it" reopens the reading and the text. Still open: the page uses about two thirds of a wide window.
+- [x] **Projects opens as a flat list of 1,116 titles.** One sentence says what the app does, and three "Start here" tiles open the hand-graded projects (shown until a project has been opened or kept).
+- [x] **Adjust sits apart from the steps it changes.** The Degree gate and Blend steps open their own setting.
+- [x] The sidebar marks "Projects" while a pasted resume is open inside a project.
 
-New ideas, not built:
+New ideas, built as the same draft:
 
-- [ ] **Show the hand grades.** On the three graded projects, mark each row 3, 1 or 0 and show this list's nDCG@5, updating as the mix changes. The evaluation becomes something the audience watches. 175 grades exist; grades are not resume text.
-- [ ] **Explain the meaning score.** Encode the resume sentence by sentence and mark in orange the three closest to the project. Most of the score has no evidence on screen today.
-- [ ] **Three rankers side by side.** Exact, meaning and blend as three columns for one project, with a line joining each resume across them.
-- [ ] **Presenter mode.** A `?demo` address that steps through the six beats of `DEMO.md` with the arrow keys, with larger type and no sidebar.
-- [ ] **A skyline for a pasted resume.** One strip of 1,116 marks, its rank in every project's list, grouped by NIH institute.
-- [ ] **"What would move it up."** For a pasted resume, the project's heaviest terms it lacks (already computed).
-- [ ] **Compare two resumes** for one project, to show why 3rd beats 4th.
+- [x] **Show the hand grades.** Each row of a graded project shows 3, 1 or 0 and the list shows its nDCG@5, updating with the mix. Needs `app/cache/grades.json`.
+- [x] **Explain the meaning score.** Built by passage (about 45 words) rather than by sentence: the three closest passages, each with its cosine, and a note that the score itself reads the whole resume.
+- [x] **Three rankers side by side.** `#/p/<id>/compare`, top 8 of each, lines joining the same resume.
+- [x] **Presenter mode.** `?demo`: no sidebar, arrow keys step through 17 steps. The type is not larger; zoom the browser instead.
+- [x] **A skyline for a pasted resume.** Its rank in every list as one drawing, best first, with a line naming the institutes where it places most often. Not grouped by institute.
+- [x] **"What would move it up."** Shown when a pasted resume is open inside a project.
+- [x] **Compare two resumes.** "Compare with 2nd" on an open resume; `#/p/<id>/r/<a>/vs/<b>`.

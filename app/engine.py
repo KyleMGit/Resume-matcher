@@ -38,6 +38,8 @@ from Search.ResumeEncoder import ResumeEncoder
 
 MODES = ('allow_unknown', 'strict', 'lenient')
 DISPLAY_CACHE = Path(__file__).resolve().parent / 'cache' / 'display.json'
+# Hand grades for a few projects, {project: {resume id: 3, 1 or 0}}. Not in Git; it travels with the data bundle.
+GRADES_CACHE = Path(__file__).resolve().parent / 'cache' / 'grades.json'
 WS = re.compile(r'\s+')
 HEADING = re.compile(
     r'^(?:PROJECT SUMMARY|PROJECT NARRATIVE|ABSTRACT|DESCRIPTION)'
@@ -47,6 +49,42 @@ HEADING = re.compile(
 GAP = r'(?:[^\w\r\n.,;:!?|()\[\]{}–—]|_)+'
 SPACES, BLANK_LINES = re.compile(r'[ \t]+'), re.compile(r'\n{3,}')
 MAX_TRIED = 40                   # pasted resumes held in memory; the oldest is dropped first
+MAX_PIECES = 200                 # resumes whose passages have been encoded, held in memory
+PIECE_WORDS = 45                 # a passage is about this many words
+DISCOUNTS = [math.log2(rank + 1) for rank in range(1, 6)]
+
+
+def passage_spans(text):
+    """Cut a resume into passages of about PIECE_WORDS words, breaking at sentence ends
+    and line breaks where there are any. Returns [start, end] character offsets."""
+    spans, start, words, last = [], None, 0, 0
+    for piece in re.finditer(r'[^.!?;\n]+[.!?;\n]*', text):
+        count = len(piece.group().split())
+        if not count:
+            continue
+        if start is None:
+            start = piece.start()
+        # A run with no punctuation at all is cut by word count instead.
+        if count > PIECE_WORDS * 2:
+            if piece.start() > start:
+                spans.append([start, piece.start()])
+            tokens = list(re.finditer(r'\S+', piece.group()))
+            for i in range(0, len(tokens), PIECE_WORDS):
+                chunk = tokens[i:i + PIECE_WORDS]
+                spans.append([piece.start() + chunk[0].start(), piece.start() + chunk[-1].end()])
+            start, words = None, 0
+            continue
+        words += count
+        last = piece.end()
+        if words >= PIECE_WORDS:
+            spans.append([start, last])
+            start, words = None, 0
+    if start is not None and words:
+        if spans and words < 12:
+            spans[-1][1] = last          # a short tail joins the passage before it
+        else:
+            spans.append([start, last])
+    return [[a, b] for a, b in spans if text[a:b].strip()]
 
 
 def clean_text(text):
@@ -133,6 +171,8 @@ class Engine:
                 'computational': self.project_gate.passes(gate),
                 'terms': len(normalize_terms(record['terms'], self.normalizer)),
             }
+        self.grades = json.loads(GRADES_CACHE.read_text(encoding='utf-8')) if GRADES_CACHE.is_file() else {}
+        self.pieces = {}             # resume id -> (passage spans, their vectors), filled by passages()
         self.matches = {}
         self.tried = {}              # pasted resumes, by id
         self.tables = None           # built once by _tables()
@@ -156,6 +196,8 @@ class Engine:
                 'vectors': {'resumes': len(self.resume_vectors), 'projects': len(self.project_vectors)},
                 'original_case': len(self.display),
                 'encoder': self.encoder_agreement(),
+                'graded': [{'id': p, 'title': self.projects[p]['title'], 'resumes': len(g)}
+                           for p, g in self.grades.items() if p in self.projects],
             }
 
     def list_projects(self):
@@ -191,9 +233,11 @@ class Engine:
             s = self._subject(subject_id)
             meta = s.get('meta', {})
             usable = [t for t in s['terms'] if 0 < self.index.docFreq(t) < self.index.numDocs()]
+            # The terms that weigh most come first: the fewer resumes hold a term, the more BM25 gives for it.
+            usable.sort(key=lambda t: (self.index.docFreq(t), t))
             return {
                 'id': s['id'], 'title': s['title'], 'abstract': s['abstract'],
-                'yours': s['id'] in self.matches,
+                'yours': s['id'] in self.matches, 'graded': s['id'] in self.grades,
                 'terms': s['terms'], 'terms_in_resumes': usable,
                 'signals': s['gate'].get('signals', []), 'evidence': s['gate'].get('evidence', {}),
                 'computational': self.project_gate.passes(s['gate']),
@@ -337,6 +381,7 @@ class Engine:
             # Where each resume would stand on one part alone.
             by_exact = {d: i for i, d in enumerate(sorted(bm25, key=lambda d: (-bm25[d], self._docno(d))), 1)}
             by_meaning = {d: i for i, d in enumerate(sorted(cosine, key=lambda d: (-cosine[d], self._docno(d))), 1)}
+            grades = self.grades.get(s['id'])
             results = []
             for rank, (score, resume_id, doc_id, exact, meaning) in shown + also + mine:
                 pasted = isinstance(doc_id, str)
@@ -351,7 +396,7 @@ class Engine:
                     'category': '' if pasted else self.resumes[resume_id]['category'],
                     'degrees': assessment.get('degree_levels', []), 'fields': assessment.get('stem_fields', []),
                     'reason': ResumeGate(mode).reason(assessment),
-                    'yours': pasted,
+                    'yours': pasted, 'grade': grades.get(resume_id) if grades else None,
                 })
             ranked_extra = tried is not None and any(row[2] == extra for row in rows)
             return {
@@ -367,7 +412,20 @@ class Engine:
                 'mine': results[-1] if mine else None,
                 # Why a pasted resume asked for is not in the list at all, if it is not.
                 'mine_out': None if tried is None or ranked_extra else ResumeGate(mode).reason(tried['assessment']),
+                'graded': self._graded(grades, [row[1] for row in rows[:5]]) if grades else None,
             }
+
+    @staticmethod
+    def _graded(grades, top):
+        """nDCG@5 of one list against the hand grades, as scripts/checks/relevance_eval.py works it out:
+        gain 3, 1 or 0, and the ideal list drawn from every graded resume of the project. A pasted
+        resume has no grade, so a list that holds one, or any other ungraded resume, gets no figure."""
+        dcg = lambda values: sum(value / discount for value, discount in zip(values, DISCOUNTS))
+        got = [grades.get(resume_id) for resume_id in top]
+        ideal = dcg(sorted(grades.values(), reverse=True))
+        missing = sum(g is None for g in got)
+        return {'top': got, 'resumes': len(grades), 'ungraded': missing,
+                'ndcg5': dcg(got) / ideal if ideal and not missing else None}
 
     def _assessment(self, resume_id):
         return store._resume_store().get(resume_id).get('hard_layer', {})
@@ -537,10 +595,46 @@ class Engine:
                     'found': len(usable), 'top_terms': [w['term'] for w in self._weigh(usable, resume_id)[:3]],
                 })
             ranks = rank[mine_listed]
+            close = mine_meaning[~np.isnan(mine_meaning)]
+            out['best_cosine'] = float(close.max()) if close.size else None
+            out['sky'] = sorted(int(r) for r in ranks)
+            by = {}
+            for i in range(len(rank)):
+                if mine_listed[i]:
+                    row = by.setdefault(self.projects[tables['projects'][i]]['agency'] or 'Other', [0, 0, 10 ** 9])
+                    row[0] += 1
+                    row[1] += int(rank[i] <= 20)
+                    row[2] = min(row[2], int(rank[i]))
+            out['institutes'] = [{'agency': a, 'lists': v[0], 'top20': v[1], 'best': v[2]}
+                                 for a, v in sorted(by.items(), key=lambda kv: (-kv[1][1], kv[1][2], kv[0]))[:6]]
             out['counts'] = {'pool': size, 'listed': int(mine_listed.sum()), 'first': int((ranks == 1).sum()),
                              'top5': int((ranks <= 5).sum()), 'top20': int((ranks <= 20).sum())}
             out['timing'] = dict(tried['timing'], fit_ms=round((perf_counter() - started) * 1000))
             return out
+
+    def passages(self, resume_id, subject_id, top=3):
+        """The passages of one resume closest in meaning to a project when each is read on its own.
+        The score itself compares the whole resume; this only shows where the likeness is strongest."""
+        with self.lock:
+            s = self._subject(subject_id)
+            pasted = self.tried.get(resume_id)
+            if pasted is None and resume_id not in self.resumes:
+                raise NotFound(resume_id)
+            if s['vector'] is None:
+                return {'passages': [], 'pieces': 0}
+            text = pasted['text'] if pasted else store._resume_store().get(resume_id)['text']
+            held = self.pieces.get(resume_id)
+            if held is None:
+                spans = passage_spans(text)
+                vectors = self.encoder.encode([PLACEHOLDER.sub(' ', text[a:b]).strip() or '.' for a, b in spans], is_query=False) \
+                    if spans else np.zeros((0, 768), dtype=np.float32)
+                while len(self.pieces) >= MAX_PIECES:
+                    self.pieces.pop(next(iter(self.pieces)))
+                held = self.pieces[resume_id] = (spans, vectors)
+            spans, vectors = held
+            scores = np.clip(vectors @ s['vector'], -1.0, 1.0)
+            best = sorted(range(len(spans)), key=lambda i: (-scores[i], i))[:top]
+            return {'passages': [[spans[i][0], spans[i][1], float(scores[i])] for i in best], 'pieces': len(spans)}
 
     def _weigh(self, terms, doc_id):
         """Each found term with its share of this resume's BM25 score, largest first."""
@@ -571,7 +665,7 @@ class Engine:
                 text = record['text']
                 doc_id = self.index.getDocId(resume_id)
                 assessment = record.get('hard_layer', {})
-            found, missing = [], []
+            found, missing, lacking = [], [], []
             if subject_id:
                 s = self._subject(subject_id)
                 if pasted:
@@ -580,6 +674,9 @@ class Engine:
                     present = [t for t in s['terms'] if doc_id in dict(self.index.getPostingList(t))]
                 found = self._weigh([t for t in present if 0 < self.index.docFreq(t) < self.index.numDocs()], doc_id)
                 missing = [t for t in s['terms'] if t not in present]
+                # The project's terms this resume lacks, rarest first: the ones BM25 would give most for.
+                lacking = sorted((t for t in missing if 0 < self.index.docFreq(t) < self.index.numDocs()),
+                                 key=lambda t: (self.index.docFreq(t), t))[:5]
             spans = []
             for number, item in enumerate(found):
                 words = item['term'].split()
@@ -597,7 +694,7 @@ class Engine:
                 'id': resume_id, 'text': text, 'spans': kept,
                 'removed': [[m.start(), m.end()] for m in PLACEHOLDER.finditer(text)],
                 'education': list(education) if education else None,
-                'found': found, 'missing': missing,
+                'found': found, 'missing': missing, 'lacking': lacking,
                 'category': '' if pasted else self.resumes[resume_id]['category'],
                 'words': pasted['length'] if pasted else self.index.docLength(doc_id),
                 'yours': bool(pasted),
