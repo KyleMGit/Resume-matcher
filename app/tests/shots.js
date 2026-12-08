@@ -1,6 +1,6 @@
 // Screenshots of every screen of the real app, resume text masked (?redact), named as the design brief asks,
-// then a few more (x-*.png) that show single findings from the review.
-// Usage: RM_BASE=http://127.0.0.1:8803 node app/tests/shots.js [folder]   (default review/shots/r2)
+// then a few more (x-*.png and the lettered ones) that show single findings from the reviews.
+// Usage: RM_BASE=http://127.0.0.1:8803 node app/tests/shots.js [folder]   (default review/shots/r4)
 // Starts headless Chrome on port 9343 with its profile under review/, and stops it at the end.
 // The sign-in page is captured from review/dev/login.html when that file exists (see review/round-2.md).
 const { spawn } = require('child_process');
@@ -10,16 +10,17 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const CHROME = process.env.RM_BROWSER || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 const PORT = Number(process.env.RM_DEBUG_PORT || 9343);
 const BASE = (process.env.RM_BASE || 'http://127.0.0.1:8803') + '/?redact';
-const OUT = path.resolve(ROOT, process.argv[2] || 'review/shots/r2');
+const OUT = path.resolve(ROOT, process.argv[2] || 'review/shots/r4');
 const FIX = path.join(__dirname, 'fixtures');
-const ENACT = '5U24TR004111-04', BCG = '5R01AI183902-02', RES = '26585242';
+const ENACT = '5U24TR004111-04', ENACT26 = '5U24TR004111-05', BCG = '5R01AI183902-02', SLEEP = '4UF1MH136020-03', RES = '26585242';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+let chrome = null;   // stopped on every way out, an abort included
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const profile = path.join(ROOT, 'review', 'chrome-profile');
   fs.rmSync(profile, { recursive: true, force: true });
-  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+  chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
   fs.writeFileSync(path.join(ROOT, 'review', 'chrome.pid'), String(chrome.pid));
   let target;
   for (let i = 0; i < 60 && !target; i++) { await sleep(250); try { target = (await (await fetch('http://127.0.0.1:' + PORT + '/json')).json()).find(t => t.type === 'page'); } catch (e) {} }
@@ -58,6 +59,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (!chooser) throw new Error('no file chooser for ' + sel);
     await send('DOM.setFileInputFiles', { files: [path.join(FIX, file)], backendNodeId: chooser.backendNodeId });
   };
+  // One of the invented examples, from the "Try an example" menu of the add form.
+  const example = name => ev('Array.from(document.querySelectorAll(".eg")).filter(b => b.textContent.indexOf(' + JSON.stringify(name) + ') >= 0)[0].click()');
+  const mix = async v => { await click('[data-pop="w"]'); await sleep(200); await click('#pop-w [data-v="' + v + '"]'); };
+  const placed = '/^#\\/r\\/r-/.test(location.hash) && (document.querySelector(".bands") || document.querySelector(".pl__say"))';
+  const resumeText = fs.readFileSync(path.join(FIX, 'invented-resume.txt'), 'utf8');
+  const projectText = fs.readFileSync(path.join(FIX, 'invented-project.txt'), 'utf8');
 
   await send('Runtime.enable'); await send('Page.enable'); await send('DOM.enable');
   await send('Page.setInterceptFileChooserDialog', { enabled: true });
@@ -73,7 +80,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await size(1440, 900); await sleep(200);
   await key('/'); await until('document.getElementById("j-q")');
   await typeIn('j-q', 'enac');
-  await until('document.querySelectorAll(".jo").length > 1 && document.querySelector(".jo__s")');
+  await until('document.querySelectorAll(".jo").length > 1 && /enac/i.test(document.querySelector(".jo mark") ? document.querySelector(".jo mark").textContent : "")');
   await shot('02-find');
   await key('Enter');
   await until('location.hash.indexOf("' + ENACT + '") > 0 && document.querySelectorAll(".row").length === 5 && document.querySelector("#pane-brief")');
@@ -91,19 +98,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await ev('document.getElementById("main").scrollTop = 900');
   await shot('x-sticky-name');
 
+  // A changed mix: each row says where it was at the default, and Reset sits beside the setting.
   await go('#/p/' + ENACT); await until('document.querySelector("#pane-brief")'); await top();
-  await click('[data-pop="w"]'); await sleep(200); await click('#pop-w [data-v="1"]');
-  await until('document.querySelectorAll(".was").length > 0 && document.querySelector(".st--off")');
+  await mix(1);
+  await until('document.querySelector(".row__rank small") && document.querySelector("[data-reset=w]")');
   await sleep(500);
   await shot('05-mix');
-  await click('[data-pop="w"]'); await sleep(150); await click('#pop-w [data-v="0.25"]'); await sleep(600);
+  await click('[data-reset="w"]'); await until('!document.querySelector(".row__rank small") && !document.querySelector("[data-reset]")');
 
+  // The add form is where text is pasted; a chosen file goes straight to its result.
+  await go('#/add/resume'); await until('document.getElementById("a-text")');
+  await typeIn('a-text', resumeText);
+  await until('document.getElementById("a-go")', 30000);
+  await shot('06-add-resume');
+  await typeIn('a-text', '');
   await go('#/'); await until('document.querySelector(".bring")');
   await choose('[data-choose="resume"]', 'invented-resume.docx');
-  await until('location.hash === "#/add/resume" && document.querySelector("#a-read .ok") && /invented-resume\\.docx/.test(document.getElementById("filebar").textContent)', 30000);
-  await shot('06-add-resume');
-  await click('#a-go');
-  await until('/^#\\/r\\/r-/.test(location.hash) && document.querySelector(".tally")', 60000);
+  await until(placed, 60000);
   await shot('07-placed');
   const rid = await ev('location.hash.split("/")[2]');
 
@@ -114,14 +125,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await shot('x-in-list', 1280, 720);
   await size(1440, 900);
 
-  await go('#/p/' + ENACT); await until('document.querySelector("#pane-brief") && document.querySelector(".you")'); await top();
+  await go('#/p/' + ENACT); await until('document.querySelector("#pane-brief") && document.querySelector(".row--you")'); await top();
   await click('[data-pop="mode"]'); await sleep(300);
   await shot('x-counts-menu');
   await key('Escape'); await sleep(150);
-  await click('[data-pop="w"]'); await sleep(200); await click('#pop-w [data-v="1"]');
-  await until('document.querySelector(".st--off") && /it has no grade/.test(document.getElementById("grades").textContent)', 20000);
+  await mix(1);
+  await until('/yours not counted/.test(document.getElementById("lfoot").textContent)', 20000);
   await shot('x-ndcg-yours-top5');
-  await click('[data-pop="w"]'); await sleep(150); await click('#pop-w [data-v="0.25"]'); await sleep(700);
+  await click('[data-reset="w"]'); await sleep(700);
 
   await go('#/p/' + BCG); await until('document.querySelector(".row--you") && document.querySelector("#pane-brief")'); await top();
   await shot('x-three-digit-rank');
@@ -130,18 +141,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await click('#s-vs'); await until('document.querySelector(".vs") && document.querySelector(".wh__hint")', 30000); await top();
   await shot('x-compare-pick');
 
-  // The project file dropped on the text box of the project form: it stays a project.
+  // A project description pasted into the form, read as it is written, then added.
   await go('#/add/project'); await until('document.getElementById("a-text")');
-  const projectText = fs.readFileSync(path.join(FIX, 'invented-project.txt'), 'utf8');
-  await ev('(function(){var dt=new DataTransfer(); dt.items.add(new File([' + JSON.stringify(projectText) + '], "invented-project.txt", {type:"text/plain"})); window.dispatchEvent(new DragEvent("dragenter",{dataTransfer:dt,bubbles:true})); document.getElementById("a-text").dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true}));})()');
-  await until('location.hash === "#/add/project" && document.querySelector("#a-read .ok") && /invented-project/.test(document.getElementById("filebar").textContent)', 30000);
+  await typeIn('a-text', projectText);
+  await until('document.getElementById("a-go")', 30000);
   await shot('x-add-project-reading');
   await click('#a-go');
   await until('/^#\\/p\\/m-/.test(location.hash) && document.querySelectorAll(".row").length >= 5 && document.querySelector("#pane-brief")', 60000);
   await shot('09-add-project');
   const mid = await ev('location.hash.split("/")[2]');
 
-  await go('#/'); await until('document.querySelector(".desk") && document.querySelector(".glist")', 30000);
+  await go('#/'); await until('document.querySelector(".desk") && document.querySelector("a.mi__fit")', 30000);
   await shot('10-yours');
 
   await go('#/how'); await until('document.querySelectorAll(".hs").length === 5');
@@ -163,11 +173,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await go('#/projects'); await until('document.querySelectorAll(".brow").length > 100 && document.querySelector(".brow--yours") && document.querySelector(".yr")', 30000);
   await shot('x-browse');
   await click('[data-seg="sort"] [data-v="rank"]'); await sleep(400);
-  await reload(); await until('document.querySelector(".bcount") && /ranks best first/.test(document.querySelector(".bcount").textContent)', 30000);
+  await reload(); await until('document.querySelector("[data-seg=sort] [data-v=rank][aria-checked=true]") && document.querySelectorAll(".brow .yr").length > 100', 30000);
   await shot('x-browse-rank-after-reload');
-  await click('[data-seg="scope"] [data-v="stopped"]'); await sleep(500);
+  await click('[data-scope="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
   await shot('x-browse-stopped');
-  await click('[data-seg="scope"] [data-v="computational"]'); await sleep(300);
+  await click('[data-scope="computational"]'); await sleep(300);
   await click('[data-seg="sort"] [data-v="title"]'); await sleep(500);
   await shot('x-browse-by-title');
   await click('[data-seg="sort"] [data-v="institute"]'); await sleep(300);
@@ -180,10 +190,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // A second resume with no top-five place, shown in project lists in place of the first.
   await go('#/add/resume'); await until('document.getElementById("a-text")');
-  await ev('Array.from(document.querySelectorAll(".eg")).filter(b => /Self-taught/.test(b.textContent))[0].click()');
-  await until('document.querySelector("#a-read .ok")', 20000);
-  await click('#a-go'); await until('/^#\\/r\\/r-/.test(location.hash) && document.querySelector(".tally")', 60000);
-  await go('#/'); await until('document.querySelectorAll(".mi").length >= 3 && document.querySelector(".mi--on .mi__fit")', 30000);
+  await example('Self-taught');
+  await until('document.getElementById("a-go")', 20000);
+  await click('#a-go'); await until(placed, 60000);
+  await go('#/'); await until('document.querySelectorAll(".mi").length >= 3 && document.querySelector(".mi--on a.mi__fit")', 30000);
   await shot('x-yours-no-top5');
   await go('#/p/' + ENACT); await until('document.getElementById("you-pick")', 30000); await top();
   await shot('x-switch-resume');
@@ -202,18 +212,79 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await shot('x-removed-project');
   await until('document.getElementById("toast").hidden', 12000);
 
-  // A project stopped at the gate.
-  await go('#/projects'); await until('document.querySelector("[data-seg=scope]")');
-  await click('[data-seg="scope"] [data-v="stopped"]'); await until('document.querySelector("#b-list .brow")');
+  // A project that names no computing work.
+  await go('#/projects'); await until('document.querySelector("[data-scope=stopped]")');
+  await click('[data-scope="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
   await ev('document.querySelector("#b-list .brow").click()');
-  await until('document.querySelector(".stopped")', 20000);
+  await until('document.querySelector(".sets--none")', 20000);
   await shot('x-stopped-project');
 
   // The add page at 820 wide: the button stays in view.
   await go('#/add/resume'); await until('document.getElementById("a-text")');
-  await ev('Array.from(document.querySelectorAll(".eg"))[0].click()'); await until('document.querySelector("#a-read .ok")', 20000);
+  await example('Information science'); await until('document.getElementById("a-go")', 20000);
   await shot('x-add-narrow', 820, 1100);
   await size(1440, 900);
+
+  // The screens the reviewers captured by hand, from a fresh browser: one example resume held.
+  await ev('localStorage.clear()'); await reload();
+  await go('#/add/resume'); await until('document.getElementById("a-text") && !document.querySelector(".rgroup")');
+  await example('Information science'); await until('document.getElementById("a-go")', 20000);
+  await click('#a-go'); await until(placed, 60000);
+  const student = await ev('location.hash.split("/")[2]');
+  await size(820, 1100); await sleep(300);
+  await go('#/p/' + ENACT + '/r/' + RES);
+  await until('document.querySelector("#pane-sheet") && document.querySelectorAll(".near__row").length === 3', 30000);
+  await shot('n2-open-resume', 820, 1100);
+  await size(1440, 900);
+  await go('#/p/' + SLEEP); await until('document.querySelector(".row--you") && document.querySelector("#pane-brief") && document.querySelector(".years__you")', 30000); await top();
+  await shot('s1-same-serial-project');
+  await go('#/projects'); await until('document.querySelectorAll(".brow").length > 100', 30000);
+  await key('/'); await until('document.getElementById("j-q")');
+  await typeIn('j-q', 'heart');
+  await until('document.querySelectorAll(".jo").length > 5 && /heart/i.test(document.querySelector(".jo mark").textContent)', 20000);
+  await shot('f1-find-heart');
+  await key('Escape');
+  // Kept from both years of one grant, and from another project.
+  const keep = async (id, pick) => {
+    await go('#/p/' + id); await until('location.hash.indexOf(' + JSON.stringify(id) + ') > 0 && document.querySelectorAll(".row .keep").length >= 5 && document.querySelector("#pane-brief")', 30000);
+    await ev('(function(){var b=' + pick + '; if (b.getAttribute("aria-pressed") !== "true") b.click();})()');
+  };
+  await keep(ENACT, 'document.querySelectorAll(".row .keep")[0]');
+  await keep(ENACT, 'document.querySelector(".row[data-id=\\"' + RES + '\\"] .keep")');
+  await keep(ENACT26, 'document.querySelector(".row[data-id=\\"' + RES + '\\"] .keep")');
+  const dna = await ev('fetch("/api/find?q=" + encodeURIComponent("DNA damage-induced inflammation brain")).then(r => r.json()).then(d => d.rows[0].id)');
+  await keep(dna, 'document.querySelectorAll(".row .keep")[0]');
+  await go('#/shortlist'); await until('document.querySelectorAll(".srow").length === 4');
+  await shot('s1-shortlist-two-years');
+  // A second resume and a project of your own.
+  await go('#/add/resume'); await until('document.getElementById("a-text")');
+  await example('Self-taught'); await until('document.getElementById("a-go")', 20000);
+  await click('#a-go'); await until(placed, 60000);
+  await go('#/add/project'); await until('document.getElementById("a-text")');
+  await example('Outcomes research'); await until('document.getElementById("a-go")', 20000);
+  await click('#a-go'); await until('/^#\\/p\\/m-/.test(location.hash) && document.querySelector("#pane-brief")', 60000);
+  await go('#/'); await until('document.querySelectorAll(".mi").length >= 3 && document.querySelector(".mi--on a.mi__fit")', 30000);
+  await shot('look-rail-yours-tiles');
+  await go('#/projects'); await until('document.querySelectorAll(".brow").length > 100', 30000);
+  await typeIn('b-q', 'sleep');
+  await until('/match/.test(document.getElementById("b-n").textContent) && /sleep/i.test(document.querySelector(".brow mark") ? document.querySelector(".brow mark").textContent : "")', 20000);
+  await top();
+  await shot('s1-same-serial-all-projects');
+  await typeIn('b-q', '');
+  // The first resume shown in project lists again, at exact terms only: its rank in each year, in the switch.
+  await go('#/'); await until('document.querySelector("[data-activate=\\"' + student + '\\"]")', 30000);
+  await click('[data-activate="' + student + '"]');
+  await go('#/p/' + ENACT); await until('document.querySelector(".row--you") && document.querySelector("#pane-brief") && document.querySelector(".years__you")', 30000); await top();
+  await mix(1);
+  await until('document.querySelector(".row__rank small") && /yours not counted/.test(document.getElementById("lfoot").textContent)', 20000);
+  await sleep(500);
+  await shot('n1-mix-tabs');
+  await click('[data-reset="w"]'); await sleep(700);
+  // Something this browser added that the server no longer holds.
+  await ev('(function(){var m=JSON.parse(localStorage.getItem("rm.mine")||"[]"); m.unshift({id:"r-0000000000000000",kind:"resume",name:"older-resume.docx",text:' + JSON.stringify(resumeText + '\nAn earlier copy.') + ',added:Date.now()}); localStorage.setItem("rm.mine", JSON.stringify(m));})()');
+  await reload(); await go('#/');
+  await until('document.querySelector(".banner") && document.querySelector(".mi--lost") && document.querySelector(".mi--on a.mi__fit")', 30000);
+  await shot('look-restart-notice-yours');
 
   // The hosted sign-in page, rendered to a file by the server's own template.
   const login = path.join(ROOT, 'review', 'dev', 'login.html');
@@ -221,4 +292,4 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   console.log(errors.length ? 'SCRIPT ERRORS: ' + errors.join(' | ') : 'no script errors');
   ws.close(); chrome.kill(); process.exit(errors.length ? 1 : 0);
-})().catch(e => { console.error('ABORT', e.message); process.exit(2); });
+})().catch(e => { console.error('ABORT', e.message); if (chrome) chrome.kill(); process.exit(2); });

@@ -217,8 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(dict(ENGINE.overview(), hosted=HOSTED, pdf=importlib.util.find_spec('pypdf') is not None))
             if name == 'projects':
                 return self.send_json(ENGINE.list_projects())
-            if name == 'find':                              # projects whose description or NIH terms hold the words
-                return self.send_json(ENGINE.find(get('q', '')))
+            if name == 'find':                              # the projects a typed query means, with the asker's own pasted ones
+                return self.send_json(ENGINE.find(get('q', ''), [i for i in (get('mine') or '').split(',') if i][:60]))
             if name == 'subject':
                 return self.send_json(ENGINE.subject(get('id')))
             if name == 'rank':

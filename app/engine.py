@@ -36,6 +36,8 @@ from Search.HybridRetrievalModel import normalize
 from Search.ModelFiles import MODEL_ID
 from Search.ResumeEncoder import ResumeEncoder
 
+from app.finder import Finder
+
 MODES = ('allow_unknown', 'strict', 'lenient')
 DISPLAY_CACHE = Path(__file__).resolve().parent / 'cache' / 'display.json'
 # Hand grades for a few projects, {project: {resume id: 3, 1 or 0}}. Not in Git; it travels with the data bundle.
@@ -157,14 +159,15 @@ class Engine:
             display = json.loads(DISPLAY_CACHE.read_text(encoding='utf-8'))
         self.display = display
         self.projects = {}
-        self.find_rows = {}          # project id -> (description as shown, description and NIH terms in lower case), for find()
+        self.finder = Finder()       # what the find box and the All projects filter search
         for project_id, record in store.iter_projects():
             gate = record.get('hard_layer', {})
             meta = record.get('meta', {})
             shown = display.get(project_id, {})
             described = shown.get('abstract') or record['abstract'] or ''
             terms = record['terms'] if isinstance(record['terms'], (list, tuple)) else [str(record['terms'] or '')]
-            self.find_rows[project_id] = (described, (described + '\n' + ' ; '.join(map(str, terms))).lower())
+            self.finder.add(project_id, shown.get('title') or record['title'], (meta.get('org_dept') or '').title(),
+                            meta.get('agency') or '', described, [str(t) for t in terms])
             self.projects[project_id] = {
                 'id': project_id,
                 'title': shown.get('title') or record['title'],
@@ -175,8 +178,9 @@ class Engine:
                 'computational': self.project_gate.passes(gate),
                 'terms': len(normalize_terms(record['terms'], self.normalizer)),
             }
+        self.finder.ready()
         self.grades = json.loads(GRADES_CACHE.read_text(encoding='utf-8')) if GRADES_CACHE.is_file() else {}
-        self.pieces = {}             # resume id -> (passage spans, their vectors), filled by passages()
+        self.pieces = {}            # resume id -> (passage spans, their vectors), filled by passages()
         self.matches = {}
         self.tried = {}              # pasted resumes, by id
         self.tables = None           # built once by _tables()
@@ -208,33 +212,12 @@ class Engine:
         with self.lock:
             return list(self.projects.values()) + [self._match_row(m) for m in self.matches.values()]
 
-    def find(self, q):
-        """Stored projects whose description or NIH terms hold every word of q, for the finder.
-        Each comes with a few words of the description around the first word found, or the term."""
-        words = [w for w in re.split(r'[^a-z0-9]+', (q or '').lower()) if len(w) > 1][:8]
-        if not words or sum(map(len, words)) < 3:
-            return []
-        # Each word is matched at the start of a word, so "enac" finds "enacted" but not "tenacity".
-        starts = [re.compile(r'(?<![a-z0-9])' + re.escape(w)) for w in words]
-        out = []
-        for project_id, (described, low) in self.find_rows.items():
-            if not all(s.search(low) for s in starts):
-                continue
-            text = described.lower()
-            found = [(m.start(), w) for s, w in zip(starts, words) for m in [s.search(text)] if m]
-            at = min(found) if found else (-1, '')
-            if at[0] >= 0:
-                start, end = max(0, at[0] - 70), min(len(described), at[0] + len(at[1]) + 90)
-                while start > 0 and described[start - 1].isalnum():
-                    start -= 1
-                while end < len(described) and described[end].isalnum():
-                    end += 1
-                out.append({'id': project_id, 'in': 'description',
-                            'snippet': ('… ' if start else '') + described[start:end].strip() + (' …' if end < len(described) else '')})
-            else:
-                term = next((t.strip() for t in low.split('\n')[-1].split(';') if any(s.search(t) for s in starts)), '')
-                out.append({'id': project_id, 'in': 'terms', 'snippet': term})
-        return out
+    def find(self, q, mine=()):
+        """The projects a typed query means (see finder.py). mine: the ids of the asker's own pasted
+        descriptions, the only pasted ones searched."""
+        with self.lock:
+            pasted = [(m['id'], m['title'], m['abstract'], m['terms']) for m in (self.matches.get(i) for i in mine) if m]
+        return self.finder.find(q or '', pasted)
 
     def _match_row(self, match):
         return {'id': match['id'], 'title': match['title'], 'dept': '', 'agency': '', 'year': None,
