@@ -90,9 +90,15 @@
   // Where your resume would rank, as a plain figure; a top-five place is marked in your colour.
   const yrTag = (rank, year) => '<span class="yr' + (rank <= 5 ? ' yr--top' : '') + '" title="Where your resume would rank' + (year ? ', fiscal ' + year : '') + '">' + ord(rank) + (year ? '<small>' + year + '</small>' : '') + '</span>';
   // NIH lists a grant once per fiscal year, and supplements apart: 5U24TR004111-04 and -05 are one grant, two years.
-  const NIH = /^\d([A-Z0-9]{3}[A-Z]{2}\d{6})-\d{2}(?:A\d)?(S\w+)?$/;
-  const grantKey = id => { const m = NIH.exec(id); return m ? m[1] : id; };
-  const isSupp = id => { const m = NIH.exec(id); return !!(m && m[2]); };
+  // A grant is its institute and serial number: a two-phase award keeps the serial when its activity code changes
+  // (5U01MH136020-02, then 4UF1MH136020-03), so that is one grant too.
+  const NIH = /^\d([A-Z0-9]{3})([A-Z]{2}\d{6})-\d{2}(?:A\d)?(S\w+)?$/;
+  const grantKey = id => { const m = NIH.exec(id); return m ? m[2] : id; };
+  const awardOf = id => { const m = NIH.exec(id); return m ? m[1] + m[2] : id; };
+  const activityOf = id => { const m = NIH.exec(id); return m ? m[1] : ''; };
+  const isSupp = id => { const m = NIH.exec(id); return !!(m && m[3]); };
+  // Where a grant's listings differ in activity code, each year is named with its code: "2025 U01", "2026 UF1".
+  const phased = items => new Set(items.map(p => activityOf(p.id))).size > 1;
   const byYear = (a, b) => (a.year || 0) - (b.year || 0) || (isSupp(a.id) ? 1 : 0) - (isSupp(b.id) ? 1 : 0) || a.id.localeCompare(b.id);
   // The listing a grant opens on: the hand-graded one, else the latest year's own listing.
   const mainOf = items => items.filter(p => S.gradedIds[p.id])[0] || items.filter(p => !isSupp(p.id) && p.computational).pop() || items.filter(p => !isSupp(p.id)).pop() || items[items.length - 1];
@@ -103,9 +109,10 @@
     out.forEach(g => { g.items.sort(byYear); g.main = mainOf(g.items); });
     return out;
   }
-  // "2025 · 2026", "2026 · 2026 supplement" or "2025 · 12 supplements".
+  // "2025 · 2026", "2025 U01 · 2026 UF1", "2026 · 2026 supplement" or "2025 · 12 supplements".
   function yearsOf(items) {
-    const own = items.filter(p => !isSupp(p.id)).map(p => p.year).filter(Boolean), n = items.length - own.length;
+    const code = phased(items);
+    const own = items.filter(p => !isSupp(p.id) && p.year).map(p => p.year + (code ? ' ' + activityOf(p.id) : '')), n = items.length - own.length;
     return own.join(' · ') + (n ? (own.length ? ' · ' : '') + (n === 1 ? (items.filter(p => isSupp(p.id))[0].year || '') + ' supplement' : many(n, 'supplement')) : '');
   }
   // A grant's best place for your resume among its listings: { rank, id, year }.
@@ -114,7 +121,7 @@
     items.forEach(p => { const r = ranks && ranks[p.id]; if (r && (!best || r < best.rank)) best = { rank: r, id: p.id, year: p.year }; });
     return best;
   }
-  const yearLabel = p => (p.year || '') + (isSupp(p.id) ? ' supplement' : '');
+  const yearLabel = p => (p.year || '') + (isSupp(p.id) ? ' supplement' : '') + (!p.yours && S.grants && phased(twins(p.id)) ? ' ' + activityOf(p.id) : '');
   // Titles sort on their words: "(2/2) Randomized…" and "2025 Pittsburgh…" go under R and P.
   const sortKey = t => norm(t).replace(/^(\d+ \d+ |\d{4} )+/, '');
 
@@ -213,13 +220,13 @@
       if (!p.yours) (S.grants[grantKey(p.id)] = S.grants[grantKey(p.id)] || []).push(p);
     });
     Object.keys(S.grants).forEach(k => S.grants[k].sort(byYear));
-    // A few titles belong to two NIH awards (a phase or mechanism change, UG3 then UH3); those rows carry the award number.
+    // Two titles belong to two NIH awards with different serial numbers (the CTSI's UL1 then UM1); those rows carry the award number.
     const byTitle = {}; S.sharedTitle = {};
     Object.keys(S.grants).forEach(k => { const t = S.grants[k][0]._t; byTitle[t] = (byTitle[t] || 0) + 1; if (byTitle[t] > 1) S.sharedTitle[t] = true; });
   }
   // Every listing of the grant a listing belongs to, by fiscal year.
   const twins = id => S.grants[grantKey(id)] || (S.byId[id] ? [S.byId[id]] : []);
-  const awardNo = p => S.sharedTitle && S.sharedTitle[p._t] ? grantKey(p.id) : '';
+  const awardNo = p => S.sharedTitle && S.sharedTitle[p._t] ? awardOf(p.id) : '';
   function checkMine() {
     const ids = S.mine.map(m => m.id);
     if (!ids.length) { S.held = {}; return Promise.resolve(false); }
@@ -312,7 +319,8 @@
     const again = gone.filter(m => m.text);
     $('banner').innerHTML = gone.length ? '<div class="banner" role="status">' + icon('alert') + '<p><b>The server was restarted and no longer holds ' + (gone.length === 1 ? 'your ' + (gone[0].kind === 'resume' ? 'resume' : 'project') + ' “' + esc(gone[0].name) + '”' : many(gone.length, 'of your items', 'of your items')) + '.</b> ' +
       (gone.length === 1 ? 'It is not in any list until it is added again.' : 'They are not in any list until they are added again.') + '</p>' +
-      (again.length ? '<button type="button" class="btn btn--sm btn--ink" data-readd>' + icon('redo') + 'Add ' + (gone.length === 1 ? 'it' : 'them') + ' again</button>' : '') +
+      // Its buttons are plain: the band already stands out, and the page keeps its one ink action.
+      (again.length ? '<button type="button" class="btn btn--sm" data-readd>' + icon('redo') + 'Add ' + (gone.length === 1 ? 'it' : 'them') + ' again</button>' : '') +
       '<button type="button" class="btn btn--sm" data-forget>Remove ' + (gone.length === 1 ? 'it' : 'them') + '</button></div>' : '';
   }
 
@@ -739,8 +747,10 @@
     const s = W.subject, all = twins(W.id);
     if (s.yours || all.length < 2) return '';
     const fit = S.fit && W.extra && W.extra === activeId() && S.fit.key === fitKey(W.extra) ? S.fit : null;
+    // The open year's rank is the list's own, so the tab and the list always agree; the other years wait for the placement.
+    const mine = W.extra && W.extra === activeId() ? rows().filter(x => x.yours)[0] : null;
     return '<div class="years" role="group" aria-label="Fiscal years this grant is listed for"><span class="years__l">Listed for</span>' + all.map(p => {
-      const r = fit && fit.ranks ? fit.ranks[p.id] : null, here = p.id === W.id;
+      const here = p.id === W.id, r = here && mine ? mine.rank : fit && fit.ranks ? fit.ranks[p.id] : null;
       return '<a class="years__y" href="' + href(p.id) + '"' + (here ? ' aria-current="page"' : '') + ' title="' + esc(p.id) + '"><b>' + esc(yearLabel(p)) + '</b>' +
         (S.gradedIds[p.id] ? '<small>graded by hand</small>' : '') + (!p.computational ? '<small>stopped at the gate</small>' : r ? '<small class="years__you">yours ' + ord(r) + '</small>' : '') + '</a>';
     }).join('') + '</div>';
@@ -877,7 +887,8 @@
       // Only a change of mix or degree setting leaves a trail; showing more rows does not.
       W.trail = rank.weight !== old.weight || rank.mode !== old.mode ? { ranks: ranks, top: Math.min(old.top, rank.top) } : null;
       W.rank = rank; drawStrip(); drawYou(); drawList(true);
-      if (route.cmp) showCompare(); else if (W.rid) showDetail(true);
+      // The year tabs and the bar carry ranks too, so the head is drawn again for the new setting (showDetail draws it).
+      if (route.cmp) { drawHead(); showCompare(); } else if (W.rid) showDetail(true); else drawHead();
     }).catch(e => { $('strip').insertAdjacentHTML('beforeend', failure(e)); });
   }
   function briefHTML() {
@@ -1281,11 +1292,25 @@
     out.sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title));
     return out.map(x => x[1]);
   }
-  function highlight(title, q) {
+  const findRe = q => {
     const toks = norm(q).split(' ').filter(Boolean).sort((a, b) => b.length - a.length);
-    if (!toks.length) return esc(title);
-    const re = new RegExp('(' + toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+    return toks.length ? new RegExp('(' + toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi') : null;
+  };
+  function highlight(title, q) {
+    const re = findRe(q);
+    if (!re) return esc(title);
     return title.split(re).map((part, i) => i % 2 ? '<mark>' + esc(part) + '</mark>' : esc(part)).join('');
+  }
+  // A long title is cut at the edge of the finder; when every match falls past the cut, the end of the title
+  // around the first match is shown under it, so the row says why it is there.
+  function showCutMatches(q) {
+    const re = findRe(q); if (!re) return;
+    $('j-list').querySelectorAll('.jo').forEach(a => {
+      const t = a.querySelector('.jo__t'), m = t && t.querySelector('mark'), p = J.items[Number(a.dataset.jo)];
+      if (!m || !p || a.querySelector('.jo__s') || m.getBoundingClientRect().right <= t.getBoundingClientRect().right + 1) return;
+      const at = p.title.search(re), from = at > 40 ? p.title.lastIndexOf(' ', at - 40) + 1 : 0;
+      a.querySelector('.jo__m').insertAdjacentHTML('afterend', '<span class="jo__s jo__s--title">' + (from ? '… ' : '') + highlight(p.title.slice(from), q) + '</span>');
+    });
   }
   function drawJump() {
     if (!J) return;
@@ -1332,6 +1357,7 @@
     if (!J.items.length) html = '<p class="jempty">' + (q && !S.found[q] && norm(q).length >= 3 ? 'Looking in the descriptions …' : 'No project matches “' + esc(q) + '”. Try fewer words, a department, or a grant number.') + '</p>';
     J.sel = Math.min(J.sel, Math.max(0, J.items.length - 1));
     $('j-list').innerHTML = html;
+    if (q) showCutMatches(q);
     $('j-q').setAttribute('aria-activedescendant', J.items.length ? 'jo-' + J.sel : '');
     $('j-foot').innerHTML = '<span>' + (J.total != null ? many(J.total, 'project') + ' match' + (J.total === 1 ? 'es' : '') : 'Press / anywhere to open this') + '</span><a href="#/projects" data-jump-close>Browse all ' + fmt(grantTotal()) + ' projects' + icon('arrow') + '</a>';
   }
@@ -1344,29 +1370,52 @@
   }
 
   /* ---------- shortlist ---------- */
+  // What was kept, one group per grant: a grant listed for two fiscal years is one project, and each kept rank says
+  // which year's list it is from, since each year is ranked on its own.
+  function keptGroups() {
+    const by = {}, out = [];
+    Object.keys(S.kept).forEach(id => {
+      const p = S.byId[id], k = p && !p.yours ? grantKey(id) : id;
+      if (!by[k]) { by[k] = { ids: [] }; out.push(by[k]); }
+      by[k].ids.push(id);
+    });
+    out.forEach(g => {
+      g.ids.sort((a, b) => S.byId[a] && S.byId[b] ? byYear(S.byId[a], S.byId[b]) : 0);
+      const p = S.byId[g.ids[0]];
+      g.all = p && !p.yours ? twins(p.id) : [];
+      g.years = g.all.length > 1;
+    });
+    return out;
+  }
   function drawShort() {
-    const ids = Object.keys(S.kept), n = keptCount();
-    let html = '<div class="short"><header class="sh"><div><h1>Shortlist</h1>' + (n ? '<p class="sh__say">' + many(n, 'resume') + ' kept from ' + many(ids.length, 'project') + ', kept in this browser. Each shows its rank when it was kept.</p>' : '') + '</div>' + (n ? '<button type="button" class="btn" id="copy">' + icon('copy') + 'Copy as text</button>' : '') + '</header>';
+    const groups = keptGroups(), n = keptCount();
+    let html = '<div class="short"><header class="sh"><div><h1>Shortlist</h1>' + (n ? '<p class="sh__say">' + many(n, 'resume') + ' kept from ' + many(groups.length, 'project') + ', kept in this browser. Each shows its rank when it was kept.</p>' : '') + '</div>' + (n ? '<button type="button" class="btn" id="copy">' + icon('copy') + 'Copy as text</button>' : '') + '</header>';
     if (!n) html += '<div class="empty"><h2>Nothing kept yet</h2><p>Open a project, then press Keep on a resume (or K while it is open). It is listed here under its project.</p>' + (S.recent.length && S.byId[S.recent[0]] ? '<p><a class="link" href="' + href(S.recent[0]) + '">Back to ' + esc(S.byId[S.recent[0]].title) + '</a></p>' : '<p><a class="link" href="#/projects">Browse the projects</a></p>') + '</div>';
-    ids.forEach(id => {
-      const items = S.kept[id].items, rids = Object.keys(items).sort((a, b) => items[a].rank - items[b].rank), p = S.byId[id];
-      html += '<section class="ss"><h2><a href="' + href(id) + '">' + esc(S.kept[id].title) + '</a>' + (p && !p.yours ? '<small>' + esc([instLabel(p.agency), 'fiscal ' + yearLabel(p)].join(' · ')) + '</small>' : '') + '</h2><ol class="sl">' +
-        rids.map(rid => {
-          const k = items[rid];
-          return '<li class="srow"><a class="srow__a" href="' + href(id, rid) + '"><span class="row__rank">' + fmt(k.rank) + '</span><span class="srow__body"><b>' + esc(k.line) + '<span class="row__id">' + esc(rid) + '</span>' + gradeMark(k.grade) + '</b><small>' + esc((k.terms || []).join(' · ')) + '</small></span>' +
-            '<span class="row__score">' + bar(k.w * k.exact, (1 - k.w) * k.meaning) + '<span class="num">' + k.score.toFixed(2) + '</span></span><span class="srow__go" aria-hidden="true">' + icon('arrow') + '</span></a>' +
-            '<button type="button" class="iconbtn" data-drop="' + esc(id) + '|' + esc(rid) + '" aria-label="Remove from shortlist" title="Remove">' + icon('x') + '</button></li>';
+    groups.forEach(g => {
+      const id0 = g.ids[0], p = S.byId[id0], to = g.years ? mainOf(g.all).id : id0;
+      const sub = p && !p.yours ? [instLabel(p.agency), g.years ? 'listed for ' + yearsOf(g.all) : 'fiscal ' + yearLabel(p)] : [];
+      html += '<section class="ss"><h2><a href="' + href(to) + '">' + esc(S.kept[id0].title) + '</a>' + (sub.length ? '<small>' + esc(sub.join(' · ')) + '</small>' : '') + '</h2><ol class="sl">' +
+        g.ids.map(id => {
+          const items = S.kept[id].items, yr = g.years && S.byId[id] ? '<small class="srow__yr" title="Ranked in the fiscal ' + esc(yearLabel(S.byId[id])) + ' list">' + esc(S.byId[id].year || '') + '</small>' : '';
+          return Object.keys(items).sort((a, b) => items[a].rank - items[b].rank).map(rid => {
+            const k = items[rid];
+            return '<li class="srow"><a class="srow__a" href="' + href(id, rid) + '"><span class="row__rank">' + fmt(k.rank) + yr + '</span><span class="srow__body"><b>' + esc(k.line) + '<span class="row__id">' + esc(rid) + '</span>' + gradeMark(k.grade) + '</b><small>' + esc((k.terms || []).join(' · ')) + '</small></span>' +
+              '<span class="row__score">' + bar(k.w * k.exact, (1 - k.w) * k.meaning) + '<span class="num">' + k.score.toFixed(2) + '</span></span><span class="srow__go" aria-hidden="true">' + icon('arrow') + '</span></a>' +
+              '<button type="button" class="iconbtn" data-drop="' + esc(id) + '|' + esc(rid) + '" aria-label="Remove from shortlist" title="Remove">' + icon('x') + '</button></li>';
+          }).join('');
         }).join('') + '</ol></section>';
     });
     P().innerHTML = html + '</div>';
   }
   function copyShort() {
     const lines = [];
-    Object.keys(S.kept).forEach(id => {
-      const p = S.byId[id];
-      lines.push(S.kept[id].title + (/^m-/.test(id) ? '' : ' (' + id + (p && p.year ? ', fiscal ' + p.year : '') + ')'));
-      const items = S.kept[id].items;
-      Object.keys(items).sort((a, b) => items[a].rank - items[b].rank).forEach(rid => { lines.push('  rank ' + items[rid].rank + '\tresume ' + rid + '\tscore ' + items[rid].score.toFixed(3) + '\t' + items[rid].line); });
+    keptGroups().forEach(g => {
+      const id0 = g.ids[0];
+      lines.push(S.kept[id0].title + (/^m-/.test(id0) ? '' : ' (' + g.ids.map(id => id + (S.byId[id] && S.byId[id].year ? ', fiscal ' + S.byId[id].year : '')).join('; ') + ')'));
+      g.ids.forEach(id => {
+        const items = S.kept[id].items, yr = g.years && S.byId[id] ? 'fiscal ' + S.byId[id].year + ', ' : '';
+        Object.keys(items).sort((a, b) => items[a].rank - items[b].rank).forEach(rid => { lines.push('  ' + yr + 'rank ' + items[rid].rank + '\tresume ' + rid + '\tscore ' + items[rid].score.toFixed(3) + '\t' + items[rid].line); });
+      });
       lines.push('');
     });
     const done = () => { const b = $('copy'); if (b) { b.innerHTML = icon('check') + 'Copied'; setTimeout(() => { if ($('copy')) $('copy').innerHTML = icon('copy') + 'Copy as text'; }, 1600); } };

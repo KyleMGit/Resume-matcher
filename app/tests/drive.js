@@ -59,15 +59,18 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   await send('Page.navigate', { url: BASE + '#/projects' });
   await until('document.querySelectorAll(".brow").length > 100', 30000);
   await ev('localStorage.clear()'); await send('Page.reload'); await sleep(800);
-  ok('projects load, one row per grant', await until('document.querySelectorAll("#b-list .brow").length === 711', 30000), await ev('document.querySelectorAll("#b-list .brow").length'));
+  ok('projects load, one row per grant', await until('document.querySelectorAll("#b-list .brow").length === 708', 30000), await ev('document.querySelectorAll("#b-list .brow").length'));
   const count = () => ev('((document.querySelector(".bcount")||{}).textContent||"").split(" ")[0]');
-  ok('count is 711 grants, grouped by institute', await count() === '711' && await ev('document.querySelectorAll(".bg").length') > 10, await text('.bcount'));
+  ok('count is 708 grants, grouped by institute', await count() === '708' && await ev('document.querySelectorAll(".bg").length') > 10, await text('.bcount'));
   ok('ENACT is one row with both fiscal years', await ev('(function(){var r=Array.from(document.querySelectorAll("#b-list .brow")).filter(function(a){return /ENACT: Translating/.test(a.textContent)}); return r.length === 1 && /2025/.test(r[0].textContent) && /2026/.test(r[0].textContent);})()'));
+  // A two-phase award keeps its serial number when the activity code changes: one grant, each year with its code.
+  ok('a two-phase award is one row, each year with its activity code', await ev('(function(){var r=Array.from(document.querySelectorAll("#b-list .brow")).filter(function(a){return /The Pediatric Precision Sleep Network/.test(a.textContent)}); return r.length === 1 && /2025 U01 · 2026 UF1/.test(r[0].textContent);})()'));
+  ok('awards with different serial numbers stay two rows, each with its number', await ev('Array.from(document.querySelectorAll("#b-list .brow")).filter(function(a){return /Clinical and Translational Science Institute/.test(a.textContent) && /UL1TR001857|UM1TR005993/.test(a.textContent)}).length === 2'));
   await type('#b-q', 'alzheimer'); const found = await count();
-  ok('filter narrows', found !== '711' && found !== '0' && found !== '', found);
+  ok('filter narrows', found !== '708' && found !== '0' && found !== '', found);
   await type('#b-q', '');
   await click('[data-area="imaging"]'); ok('kind of work narrows to imaging', await count() === '30', await count());
-  await click('[data-seg="scope"] [data-v="stopped"]'); ok('stopped list', await count() === '731', await count());
+  await click('[data-seg="scope"] [data-v="stopped"]'); ok('stopped list', await count() === '729', await count());
   await click('.brow'); await until('document.querySelector("#pane-brief")', 20000);
   ok('a stopped project says so', await ev('!!document.querySelector(".stopped") && /no resumes were ranked/.test(document.querySelector(".stopped").textContent) && document.querySelectorAll(".row").length === 0'));
 
@@ -110,13 +113,22 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   const eighth = await ev('document.querySelectorAll(".row")[7].dataset.id');
   await ev('document.querySelectorAll(".row .keep")[7].click()'); await click('[data-seg="top"] [data-v="5"]'); await until('document.querySelectorAll(".row").length === 5');
   await go('#/shortlist'); await until('document.querySelectorAll(".srow").length === 2');
-  ok('the shortlist names the fiscal year of each project', /fiscal 20\d\d/.test(await text('#page')));
+  ok('the shortlist names the fiscal year of each kept rank', await ev('document.querySelectorAll(".ss").length === 1 && Array.from(document.querySelectorAll(".srow__yr")).map(function(y){return y.textContent}).join(",") === "2025,2025"'), await text('.ss h2'));
   await ev('document.querySelectorAll(".srow__a")[1].click()');
   ok('a kept resume outside the top 5 still opens, with its true rank', await until('document.querySelector("#pane-sheet") && /, 8th of 781$/.test(' + sheetHead + ') && document.querySelectorAll(".row").length === 6 && !!document.querySelector(".rl__gap")', 20000), eighth);
   await key('k');
   await go('#/shortlist'); ok('shortlist row', await until('document.querySelectorAll(".srow").length === 1'));
   await send('Page.reload'); ok('shortlist survives reload', await until('document.querySelectorAll(".srow").length === 1', 20000));
   await click('[data-drop]'); ok('remove empties it', await ev('/Nothing kept yet/.test(document.getElementById("page").textContent) && !document.getElementById("badge")'));
+  // Resumes kept from both fiscal years of one grant: one heading, one project, each rank with its year.
+  await go(P); await until('document.querySelectorAll(".row .keep").length === 5', 20000);
+  await ev('document.querySelectorAll(".row .keep")[0].click()');
+  const otherYear = await ev('Array.from(document.querySelectorAll(".years__y")).map(function(a){return a.getAttribute("href")}).filter(function(h){return h !== location.hash})[0]');
+  await go(otherYear); await until('location.hash === ' + JSON.stringify(otherYear) + ' && document.querySelectorAll(".row .keep").length === 5', 20000);
+  await ev('document.querySelectorAll(".row .keep")[0].click()');
+  await go('#/shortlist'); await until('document.querySelectorAll(".srow").length === 2');
+  ok('two years of one grant kept: one heading, each rank with its year', await ev('document.querySelectorAll(".ss").length === 1 && /kept from 1 project,/.test(document.querySelector(".sh__say").textContent) && Array.from(document.querySelectorAll(".srow__yr")).map(function(y){return y.textContent}).join(",") === "2025,2026"'), await text('.sh__say'));
+  await click('[data-drop]'); await click('[data-drop]'); await until('/Nothing kept yet/.test(document.getElementById("page").textContent)');
 
   // A pasted project description (the examples are invented).
   await go('#/add/project'); await until('document.getElementById("a-go")');
@@ -134,7 +146,7 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   ok('a pasted resume is read as it is written', await until('/Passes/.test(document.getElementById("a-read").textContent)', 20000));
   await click('#a-go');
   ok('it is placed in the project lists, one row per grant', await until('/#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".prow").length === 10', 60000), await text('.tally'));
-  ok('the bands count each of the 711 grants once', await ev('Array.from(document.querySelectorAll(".bands__k b")).reduce(function(s,b){return s + Number(b.textContent.replace(/,/g,""))}, 0)') === 711);
+  ok('the bands count each of the 708 grants once', await ev('Array.from(document.querySelectorAll(".bands__k b")).reduce(function(s,b){return s + Number(b.textContent.replace(/,/g,""))}, 0)') === 708);
   ok('the placement says it is one of 782 in each list, and each row says which terms it shares', await ev('/one of 782 resumes/.test(document.querySelector(".tally").textContent) && document.querySelectorAll(".prow__terms").length === 10'));
   // The tenth row down, where other resumes rank above it.
   await ev('document.querySelectorAll(".prow")[9].click()');
@@ -161,6 +173,13 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   ok('it is in every project list at its true rank, marked as theirs', !!you && you.split('|')[0] === you.split('|')[1], you);
   ok('every count on the page includes it: 782 of 2,484 pass, 782 compared, of 782', await ev('(function(){var v=document.querySelectorAll(".st .st__v"); return /^782\\s*of 2,484 pass/.test(v[1].textContent) && /^782/.test(v[3].textContent) && /of 782/.test(document.querySelector(".you").textContent) && /781 resumes on file/.test(document.querySelector(".you").textContent);})()'), await ev('document.querySelectorAll(".st .st__v")[1].textContent'));
   ok('both fiscal years are shown, each with its rank', await ev('document.querySelectorAll(".years__y").length === 2 && Array.from(document.querySelectorAll(".years__y")).every(function(y){return /yours \\d+/.test(y.textContent)})'), await text('.years'));
+  // A change of mix moves the resume; the open year's tab must move with the list, without a reload.
+  const tabAndList = '(function(){var t=document.querySelector(".years__y[aria-current] .years__you"), y=document.querySelector(".you"); var a=t && (t.textContent.match(/yours (\\d+)/)||[])[1], b=y && (y.textContent.match(/would be (\\d+)/)||[])[1]; return a && b ? a + "|" + b : "";})()';
+  const tabBefore = await ev(tabAndList);
+  await click('[data-pop="w"]'); await click('#pop-w [data-v="1"]');
+  ok('after a change of mix the year tab gives the list\'s new rank', await until('(function(){var v=' + tabAndList + '; return v && v !== ' + JSON.stringify(tabBefore) + ' && v.split("|")[0] === v.split("|")[1];})()', 20000), tabBefore + ' then ' + await ev(tabAndList));
+  await click('[data-pop="w"]'); await click('#pop-w [data-v="0.25"]');
+  ok('and back again', await until('(function(){var v=' + tabAndList + '; return v === ' + JSON.stringify(tabBefore) + ';})()', 20000), await ev(tabAndList));
   await send('Page.reload'); await sleep(800);
   ok('it survives a reload', await until('!!document.querySelector(".row--you") && !!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 30000));
   await key('/'); await until('document.getElementById("j-q")');
@@ -216,6 +235,12 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   await go('#/p/does-not-exist'); ok('missing project page', await until('/Project not found/.test(document.getElementById("page").textContent)', 20000));
   await go('#/how'); ok('how it ranks', await until('document.querySelectorAll(".hs").length === 5 && document.querySelectorAll(".nbar:not(.nbar--axis)").length === 4'));
   await size(820, 1100);
+  // At 820 the list sits above the resume: opening one scrolls it to below the project bar, heading and buttons in view.
+  await go(E); await until('document.querySelectorAll(".row__a").length === 5', 20000); await sleep(300);
+  await ev('document.querySelectorAll(".row__a")[2].click()');
+  await until('document.querySelector("#pane-sheet h2") && document.getElementById("s-keep")', 20000); await sleep(800);
+  const underBar = '(function(){var b=document.getElementById("pbar").getBoundingClientRect(), h=document.querySelector("#pane-sheet h2").getBoundingClientRect(), k=document.getElementById("s-keep").getBoundingClientRect(); return !document.getElementById("pbar").hidden && h.top >= b.bottom && k.top >= b.bottom && k.bottom < innerHeight;})()';
+  ok('at 820 an opened resume\'s heading and buttons are below the project bar', await ev(underBar), await ev('Math.round(document.getElementById("pbar").getBoundingClientRect().bottom) + " / " + Math.round(document.querySelector("#pane-sheet h2").getBoundingClientRect().top)'));
   for (const h of ['#/', P, E + '/r/26585242', E + '/compare', '#/projects', '#/add/resume', '#/how']) {
     await go(h); await sleep(900);
     ok('no horizontal overflow at 820 wide on ' + h, await ev('document.documentElement.scrollWidth <= window.innerWidth && document.getElementById("main").scrollWidth <= document.getElementById("main").clientWidth + 1'), await ev('document.documentElement.scrollWidth + "/" + document.getElementById("main").scrollWidth'));

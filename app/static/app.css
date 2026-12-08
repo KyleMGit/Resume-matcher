@@ -129,7 +129,8 @@ svg.bm--on { fill: var(--ink); color: var(--ink); }
 .yi { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; align-items: center; padding: 6px 8px; border-radius: 6px; transition: background 120ms linear; }
 a.yi:hover { background: var(--wash-2); }
 .yi[aria-current] { background: #e5e8ec; }
-.yi__mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-3); }
+/* Everything under Yours is yours, so every tile is yellow; the resume shown in every project's list is the full yellow. */
+.yi__mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--you-soft); box-shadow: inset 0 0 0 1px var(--you-line); color: var(--you-ink); }
 .yi__mark .i { width: 14px; height: 14px; }
 .yi__mark--on { background: var(--you); box-shadow: none; color: var(--ink); }
 .yi__body { display: grid; min-width: 0; }
@@ -601,6 +602,7 @@ ol.bl { border-top: 1px solid var(--line-2); margin-top: 4px; }
 .srow { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; border-top: 1px solid var(--line); transition: background 120ms linear; }
 .srow:hover { background: var(--wash); }
 .srow__a { display: grid; grid-template-columns: 34px minmax(0, 1fr) 140px 18px; gap: 14px; align-items: center; padding: 12px 0 12px 8px; }
+.srow__yr { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
 .srow__body b { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .srow__body small { display: block; overflow: hidden; font-size: 13px; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; }
 .srow__go { color: var(--ink-4); transition: color 120ms linear, transform 160ms var(--ease); }
@@ -697,6 +699,8 @@ ol.bl { border-top: 1px solid var(--line-2); margin-top: 4px; }
   .pgrid { grid-template-columns: minmax(0, 1fr); }
   .listcol { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
   .proj--bar .listcol { top: auto; max-height: none; }
+  /* An opened resume is scrolled to below the project bar, which stays at the top once the head is gone. */
+  .detail { scroll-margin-top: 40px; }
   .home, .desk, .add, .placed, .browse, .short, .how { padding-left: 24px; padding-right: 24px; }
   .home__head h1 { font-size: 30px; }
   .prow { grid-template-columns: 56px minmax(0, 1fr); }
