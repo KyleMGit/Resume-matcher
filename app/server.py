@@ -95,7 +95,8 @@ class Handler(BaseHTTPRequestHandler):
     def guard_headers(self):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
-        self.send_header('Referrer-Policy', 'no-referrer')
+        # Not 'no-referrer': under that policy a browser sends the sign-in form with "Origin: null".
+        self.send_header('Referrer-Policy', 'same-origin')
         if HOSTED:
             self.send_header('X-Robots-Tag', 'noindex, nofollow, noarchive')
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
@@ -137,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         if not origin:
             return True
+        if origin == 'null':      # a page still open from before the policy changed; the browser's own word decides
+            return self.headers.get('Sec-Fetch-Site') == 'same-origin'
         return (urlparse(origin).hostname or '').lower() in (HOSTS if HOSTED else ('127.0.0.1', 'localhost'))
 
     def signed_in(self):
