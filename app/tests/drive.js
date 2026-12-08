@@ -89,11 +89,12 @@ let chrome = null;   // stopped on every way out, an abort included
   ok('filter narrows', found !== '708' && found !== '0' && found !== '', found);
   await type('#b-q', '');
   await click('[data-pop="area"]'); await click('#pop-area [data-v="imaging"]'); await sleep(200); ok('kind of work narrows to imaging', await count() === '30', await count());
-  // The projects that are not ranked: the last entry of the Kind of work menu, and the link under the last row.
+  // The projects that are not ranked: the last entry of the Kind of work menu (and the find box), not a link under the last row.
+  ok('no link to the projects that are not ranked follows the last row', await ev('!document.querySelector("[data-scope=stopped]")'));
   await click('[data-pop="area"]'); await click('#pop-area [data-v="stopped"]');
   ok('the Kind of work menu ends with the projects that are not ranked', await until('/^729 projects that name no computing work/.test(document.querySelector("#page h1").textContent) && document.querySelectorAll("#b-list .brow").length === 729') && await ev('/Not ranked/.test(document.querySelector("#pop-area [data-v=stopped]").textContent) && document.querySelector("#pop-area button:last-child").dataset.v === "stopped"'));
-  await click('[data-pop="area"]'); await click('#pop-area [data-v=""]'); await until('/^All 708 projects/.test(document.querySelector("#page h1").textContent)');
-  await click('[data-scope="stopped"]'); ok('the projects that are not ranked have their own list', await until('/^729 projects that name no computing work/.test(document.querySelector("#page h1").textContent) && document.querySelectorAll("#b-list .brow").length === 729'), await text('#page h1'));
+  await click('[data-scope="computational"]'); await until('/^All 708 projects/.test(document.querySelector("#page h1").textContent)');
+  await click('[data-pop="area"]'); await click('#pop-area [data-v="stopped"]'); ok('the projects that are not ranked have their own list', await until('/^729 projects that name no computing work/.test(document.querySelector("#page h1").textContent) && document.querySelectorAll("#b-list .brow").length === 729'), await text('#page h1'));
   await click('.brow'); await until('document.querySelector(".sets--none")', 20000);
   ok('a project that is not ranked says so', await ev('/Not ranked: the description names no computing work/.test(document.querySelector(".sets--none").textContent) && document.querySelectorAll(".row").length === 0'));
 
@@ -301,6 +302,11 @@ let chrome = null;   // stopped on every way out, an abort included
   await size(1500, 1000);
   await click('#s-vs'); ok('two resumes open side by side', await until('document.querySelectorAll(".vs__col").length === 2 && /ranks above/.test(' + sheetHead + ')', 20000));
   await go(E + '/compare'); ok('the three rankers are compared, across the page', await until('document.querySelectorAll(".cmp__col").length === 3 && document.querySelectorAll("#cmp-lines path").length > 0 && getComputedStyle(document.querySelector(".listcol")).display === "none"', 20000));
+  // Every degree headline shows whole at 1280 by 720, wrapping as it needs; the page may scroll.
+  await size(1280, 720); await sleep(400);
+  const cutHeads = '(function(){var b=Array.from(document.querySelectorAll(".cmp__who b")); return b.length + "|" + b.filter(function(e){return e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).textOverflow === "ellipsis"}).length + "|" + b.filter(function(e){return e.getBoundingClientRect().height > 30}).length})()';
+  ok('no degree headline in the three rankers is cut at 1280 by 720', /^24\|0\|[1-9]/.test(await ev(cutHeads)), await ev(cutHeads) + ' (headlines | cut | on more than one line)');
+  await size(1500, 1000);
   // The find box: filler words dropped, the closest matches when no project has every word, a spelling fallback, best first.
   await key('/'); await until('document.getElementById("j-q")');
   const jl = 'document.getElementById("j-list").textContent';
@@ -308,6 +314,10 @@ let chrome = null;   // stopped on every way out, an abort included
   ok('the find box drops filler words', await until('!/Recent/.test(' + jl + ') && /^ENACT: Translating/.test((document.querySelector(".jo .jo__t")||{}).textContent||"") && !/No project/.test(' + jl + ')', 10000), await text('.jo .jo__t'));
   await type('#j-q', 'which projects use deep learning on MRI');
   ok('words of asking are not searched for', await until('Array.from(document.querySelectorAll("#j-list mark")).some(function(x){return /^mri$/i.test(x.textContent)})', 10000) && await ev('!Array.from(document.querySelectorAll("#j-list mark")).some(function(x){return /^(which|projects?|use[sd]?|using|on)$/i.test(x.textContent)})'), await text('.jo .jo__t'));
+  // "use" straight after a searched word is part of the phrase, and projects with the phrase come before those with the words apart.
+  await type('#j-q', 'substance use');
+  const phrase = '(function(){var r=Array.from(document.querySelectorAll("#j-list .jo")).map(function(e){return e.textContent}); return r.length + "|" + r.slice(0, 10).filter(function(t){return /substance\\W+use/i.test(t)}).length + "|" + r.slice(0, 20).filter(function(t){return /liquid substance|gray substance/i.test(t)}).length})()';
+  ok('"substance use" is searched as a phrase, and the projects that have it come first', await until('Array.from(document.querySelectorAll("#j-list mark")).some(function(x){return /^use$/i.test(x.textContent)})', 10000) && /^30\|10\|0$/.test(await ev(phrase)), await ev(phrase) + ' (listed | of the first ten with the phrase | "liquid substance" rows in the first twenty)');
   await type('#j-q', 'the');
   ok('a lone "the" is nothing to look for', await until('/Nothing to look for/.test(' + jl + ') && !document.querySelector(".jo")', 10000), await ev(jl));
   await type('#j-q', 'wearable sensors for sleep');

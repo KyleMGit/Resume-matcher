@@ -175,7 +175,7 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-seg="sort"] [data-v="rank"]'); await sleep(400);
   await reload(); await until('document.querySelector("[data-seg=sort] [data-v=rank][aria-checked=true]") && document.querySelectorAll(".brow .yr").length > 100', 30000);
   await shot('x-browse-rank-after-reload');
-  await click('[data-scope="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
+  await click('[data-pop="area"]'); await click('#pop-area [data-v="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
   await shot('x-browse-stopped');
   await click('[data-scope="computational"]'); await sleep(300);
   await click('[data-seg="sort"] [data-v="title"]'); await sleep(500);
@@ -213,8 +213,8 @@ let chrome = null;   // stopped on every way out, an abort included
   await until('document.getElementById("toast").hidden', 12000);
 
   // A project that names no computing work.
-  await go('#/projects'); await until('document.querySelector("[data-scope=stopped]")');
-  await click('[data-scope="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
+  await go('#/projects'); await until('document.querySelector("[data-pop=area]")');
+  await click('[data-pop="area"]'); await click('#pop-area [data-v="stopped"]'); await until('document.querySelector(".crumb") && document.querySelector("#b-list .brow")');
   await ev('document.querySelector("#b-list .brow").click()');
   await until('document.querySelector(".sets--none")', 20000);
   await shot('x-stopped-project');

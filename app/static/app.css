@@ -177,7 +177,7 @@ a.yi:hover { background: var(--wash-2); }
 .yi__mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r); background: var(--you-soft); box-shadow: inset 0 0 0 1px var(--you-line); color: var(--you-ink); }
 .yi__mark .i { width: 14px; height: 14px; }
 .yi__mark--on { background: var(--you); box-shadow: none; color: var(--ink); }
-.yi__body { display: grid; min-width: 0; }
+.yi__body { display: grid; align-content: center; min-width: 0; min-height: 24px; }
 .yi__body b, .ri span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .yi__body b { font-size: var(--t-meta); color: var(--ink); }
 .yi__body small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -193,7 +193,10 @@ a.yi:hover { background: var(--wash-2); }
 .rfoot__note { padding: 8px 8px 4px; font-size: var(--t-meta); color: var(--ink-3); }
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 44px; background: var(--stop-soft); border-bottom: 1px solid var(--stop-line); color: var(--stop-ink); }
 .banner > .i { color: var(--stop); }
-.banner p { flex: 1; }
+.banner p { flex: 1; min-width: 0; }
+/* A name inside a band or a note stays on one line; a long one is cut, and shows whole on hover. */
+.banner p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nm { display: inline-block; max-width: min(40ch, 50vw); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; vertical-align: bottom; }
 .banner .note { margin: 0; }
 .boot { max-width: 640px; padding: 56px 48px; }
 .meta { margin-top: 6px; font-size: var(--t-meta); color: var(--ink-3); }
@@ -230,7 +233,7 @@ a.yi:hover { background: var(--wash-2); }
 .drow:hover { background: var(--wash); }
 .drow .yr { justify-self: end; min-width: 0; margin-top: 1px; }
 .drow__body { display: grid; min-width: 0; }
-.drow__body b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--ink); }
+.drow__body b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--ink); }
 .drow__body small { color: var(--ink-3); }
 .dside .more { margin-top: 14px; }
 .dside .sk { margin-top: 14px; }
@@ -293,9 +296,6 @@ a.yi:hover { background: var(--wash-2); }
 .bands { max-width: 760px; margin-top: 20px; }
 .bands__bar { display: flex; gap: 2px; height: 14px; }
 .bands__bar i { display: block; min-width: 3px; }
-.bands figcaption { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: var(--t-meta); color: var(--ink-3); }
-.bands__k { display: inline-flex; align-items: center; gap: 6px; }
-.bands__k i { width: 10px; height: 10px; }
 .b1 { background: #d9a800; }
 .b2 { background: var(--you); }
 .b3 { background: #f6de86; }
@@ -513,14 +513,16 @@ mark.flash { animation: flash 1.2s var(--ease); }
 .cmp__row .gr { margin-top: 6px; }
 .cmp__rank { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .cmp__who { display: grid; min-width: 0; line-height: 1.35; }
-.cmp__who b, .cmp__who small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The degree headline shows whole, on as many lines as it needs; the terms stay on one. */
+.cmp__who b { overflow-wrap: anywhere; }
+.cmp__who small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cmp__who small { color: var(--ink-3); }
 .cmp__row--you a { background: var(--you-soft); box-shadow: inset 3px 0 0 var(--you); }
 .cmp[data-lit] .cmp__row:not(.on) a { opacity: 0.35; }
 .cmpwait { max-width: 600px; }
 .proj--cmp .pgrid { grid-template-columns: minmax(0, 1fr); }
 .proj--cmp .listcol { display: none; }
-.proj--cmp .detail { padding-top: 14px; padding-bottom: 24px; }
+.proj--cmp .detail { padding-top: 14px; }
 .proj--cmp .wh { padding-bottom: 10px; }
 .proj--cmp #pane-cmp { max-width: 1240px; }
 
@@ -547,7 +549,6 @@ mark.flash { animation: flash 1.2s var(--ease); }
 .brow__s { max-width: 90ch; }
 .brow--yours { background: var(--you-soft); box-shadow: inset 3px 0 0 var(--you); }
 .brow mark, .jo mark { padding: 0; background: none; color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink-4); }
-.bend { margin-top: 22px; }
 
 /* The find box */
 .jump { position: fixed; inset: 0; z-index: 50; }
@@ -636,7 +637,8 @@ mark.flash { animation: flash 1.2s var(--ease); }
   .ph { padding: 16px 24px 12px; }
   .pbar { padding: 0 24px; }
   .cmp { gap: 36px; }
-  .desk--two { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 0 40px; }
+  /* Nearly half the page for the projects it ranks best in: an award number stays on its line and few titles are cut. */
+  .desk--two { grid-template-columns: minmax(0, 1fr) minmax(300px, min(440px, 46%)); gap: 0 36px; }
 }
 @media (max-height: 760px) {
   .home { padding-top: 40px; }

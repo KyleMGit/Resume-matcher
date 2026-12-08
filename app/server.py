@@ -53,23 +53,31 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta name="robots" content="noindex, nofollow"><title>Resume Matcher</title>
 <style>
 /*font*/
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; color: #0f141a; font: 15px/1.5 "Hanken Grotesk", system-ui, sans-serif; }
-form { display: grid; gap: 14px; width: min(360px, calc(100vw - 48px)); padding: 30px; border: 1px solid #e3e6ea; border-radius: 14px; background: #fff; }
-h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 19px; letter-spacing: -0.01em; }
-h1 span { display: flex; gap: 2px; width: 22px; height: 12px; } h1 i { flex: 1 1 0; border-radius: 2px; background: #2563eb; } h1 i + i { flex-grow: 3; background: #dd5a06; }
-p { margin: 0; color: #59616e; font-size: 14px; } p.err { color: #b42318; }
-input { height: 42px; padding: 0 12px; border: 1px solid #cdd2d9; border-radius: 8px; font: inherit; }
-button { height: 42px; border: 0; border-radius: 8px; background: #0f141a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0; min-height: 100vh; background: #fff; color: #2b323c; font: 400 16px/1.5 "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 668px; margin: 0 auto; padding: 18vh 24px 72px; }
+h1 { display: flex; align-items: center; gap: 14px; margin: 0; color: #12161c; font-size: 38px; font-weight: 600; line-height: 1.12; letter-spacing: -0.028em; }
+h1 span { display: flex; flex: none; gap: 3px; width: 34px; height: 19px; } h1 i { flex: 1 1 0; background: #2563eb; } h1 i + i { flex-grow: 3; background: #dd5a06; }
+p { margin: 14px 0 0; font-size: 18px; color: #5b6370; }
+form { margin-top: 30px; padding-top: 24px; border-top: 1px solid #e4e7eb; }
+p.err { max-width: 460px; margin: 0 0 18px; padding: 12px 14px 12px 42px; border-radius: 6px; background: #fdeeec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b42318' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") 14px 15px / 16px 16px no-repeat; color: #5c1a12; font-size: 16px; }
+label { display: block; margin-bottom: 6px; color: #12161c; font-size: 14px; font-weight: 600; }
+div { display: flex; gap: 10px; max-width: 460px; }
+input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #12161c; font: inherit; }
+button { flex: none; height: 44px; padding: 0 20px; border: 1px solid #12161c; border-radius: 6px; background: #12161c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #2b323c; border-color: #2b323c; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-</style></head><body>
-<form method="post" action="/login">
+@media (max-width: 520px) { main { padding-top: 56px; } h1 { font-size: 30px; gap: 11px; } h1 span { width: 27px; height: 15px; } div { display: grid; max-width: none; } }
+</style></head><body><main>
 <h1><span aria-hidden="true"><i></i><i></i></span>Resume Matcher</h1>
-<p>Ranks resumes against Pitt NIH research projects and shows why each one ranked where it did. A private course demo: enter the password you were given.</p>
+<p>Ranks resumes against Pitt’s NIH research projects and shows why each one ranked where it did.</p>
+<form method="post" action="/login">
 <!--note-->
-<label for="p" style="font-size:14px;font-weight:600">Password</label>
-<input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
-<button type="submit">Sign in</button>
-</form></body></html>"""
+<label for="p">Password for the class demo</label>
+<div><input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
+<button type="submit">Sign in</button></div>
+</form></main></body></html>"""
 
 
 def login_font():

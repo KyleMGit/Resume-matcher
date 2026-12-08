@@ -27,6 +27,9 @@ related relating regarding concerning based between among within across during w
 # Words that say "a project" and little else: left out beside other words, searched when they are all there is.
 LOOSE = frozenset('''one ones project projects grant grants study studies research thing things something anything
 stuff work works working'''.split())
+# The few of those words that also close a phrase. Straight after a word that is searched they are part of what
+# was typed ("substance use", "sleep study", "social work"); after "which projects" they are still asking.
+TAIL = frozenset('use work study studies research'.split())
 # NIH institutes and centres by the code NIH uses; the same names app.js shows, so a search for "aging" finds NIA.
 INSTITUTES = {
     'NCI': 'Cancer', 'NHLBI': 'Heart, lung and blood', 'NIAID': 'Allergy and infectious diseases', 'NIMH': 'Mental health',
@@ -110,7 +113,7 @@ class Finder:
         details = words_of(' '.join([dept or '', agency or '', INSTITUTES.get(agency, '')]))
         term_words = words_of(' ; '.join(terms))
         self.rows[project_id] = {
-            'title': frozenset(named), 'details': frozenset(details),
+            'title': frozenset(named), 'details': frozenset(details), 'named': title or '',
             'text': frozenset(words_of(described)) | frozenset(term_words),
             'number': re.sub(r'[^a-z0-9]', '', project_id.lower()), 'described': described, 'terms': terms,
         }
@@ -164,13 +167,14 @@ class Finder:
     def find(self, q, pasted=()):
         """pasted: the asker's own descriptions, as (id, title, text, terms)."""
         typed = [w for w in words_of(q) if len(w) > 1][:MAX_WORDS * 2]
-        said = [w for w in typed if w not in FILLER]
-        kept = [w for w in said if w not in LOOSE] or said
+        searched = lambda w: w not in FILLER and w not in LOOSE
+        kept = [w for at, w in enumerate(typed) if searched(w) or (w in TAIL and at and searched(typed[at - 1]))]
+        kept = kept or [w for w in typed if w not in FILLER]
         dropped = [w for w in typed if w not in kept]
         kept = list(dict.fromkeys(kept))[:MAX_WORDS]
         rows = dict(self.rows)
         for project_id, title, text, terms in pasted:
-            rows[project_id] = {'title': frozenset(words_of(title)), 'details': frozenset(),
+            rows[project_id] = {'title': frozenset(words_of(title)), 'details': frozenset(), 'named': title or '',
                                 'text': frozenset(words_of(text)) | frozenset(words_of(' ; '.join(terms))),
                                 'number': '', 'described': text, 'terms': terms}
         extra = set()
@@ -252,17 +256,26 @@ class Finder:
         rarity = [math.log(1 + len(rows) / max(1, count)) for count in used]
         for h in hits:
             h.append(round(sum(rarity[at] * (1.5 if in_title else 1) for at, in_title in h[7]), 3))
+            # Where the typed words stand together as a phrase: in the description (the place, for the line
+            # shown), else in the title or an NIH term. Such a project comes before one with the words apart.
+            where = together = None
+            if beside and h[0] == len(words):
+                row = h[6]
+                where = beside.search(row['described'])
+                # One term at a time: the last word of one term and the first of the next are not a phrase.
+                together = bool(where or beside.search(row['named']) or any(beside.search(str(t)) for t in row['terms']))
+            h += [bool(together), where]
         wanted = len(words) + len(out['missing'])
         out['all'] = most == wanted
         best = [h for h in hits if h[0] == most]
         # With three words or more and only a few projects that have them all, those with all but one follow.
         near = [h for h in hits if h[0] == most - 1] if out['all'] and most >= 3 and len(best) < FEW else []
-        order = lambda h: (-h[8], -h[1], h[2], h[5])
+        order = lambda h: (-h[9], -h[8], -h[1], h[2], h[5])
         best.sort(key=order)
         near.sort(key=order)
         if not out['all']:
             best = best[:MAX_CLOSEST]
-        for n, tn, outside, num, in_text_only, project_id, row, has, weight in best + near[:MAX_CLOSEST]:
+        for n, tn, outside, num, in_text_only, project_id, row, has, weight, together, where in best + near[:MAX_CLOSEST]:
             # The line shown from the description is the one with the rarest of the words found there.
             first_text = words[max(in_text_only, key=lambda at: rarity[at])] if in_text_only else None
             found = {'id': project_id, 'n': n, 'tn': tn, 'wt': weight, 'at': 'text' if outside else 'title'}
@@ -270,13 +283,11 @@ class Finder:
                 found['near'] = True
             if num:
                 found['num'] = True
-            if beside and n == len(words):
-                where = beside.search(row['described'])
-                if where or beside.search(' '.join(row['terms'])):
-                    found['beside'] = True
-            else:
-                where = None
-            if outside:
+            if together:
+                found['beside'] = True
+            if outside and together and not where and any(beside.search(str(t)) for t in row['terms']):
+                found.update(self._excerpt(row, None, beside))       # the NIH term that is the phrase
+            elif outside:
                 found.update(self._excerpt(row, where or first_text['_re'].search(row['described']), first_text['_re']))
             out['rows'].append(found)
         return out

@@ -220,6 +220,11 @@
   const headLine = id => { const m = findMine(id); return m ? titleLine(m.text) : ''; };
   // What an added item is called on the page: a resume by its name, a project by its title.
   const shownName = m => m.kind === 'project' ? titleLine(m.text) || (S.byId[m.id] && S.byId[m.id].title) || m.name : m.name;
+  // What the rail calls it: a resume by its name; a project by its title while the server holds it, else by the
+  // short name it was added under (its file name), as its greyed row on Yours does.
+  const railName = m => m.kind === 'resume' ? m.name : S.byId[m.id] && !(S.held && !S.held[m.id]) ? S.byId[m.id].title : m.name || shownName(m);
+  // In a band or a note, that short name, on one line; the whole title shows on hover.
+  const nm = m => '<span class="nm" title="' + esc(shownName(m)) + '">' + esc(m.name || shownName(m)) + '</span>';
   // This browser's own random token. The server counts who holds a pasted text, so that two people who added
   // the same text (the examples are the same for everyone) each keep it until they remove it themselves.
   let holderToken = '';
@@ -315,12 +320,13 @@
     const item = m => {
       const lost = S.held && !S.held[m.id], resume = m.kind === 'resume', on = resume && m.id === act;
       const here = (resume && v === 'placed' && route.id === m.id) || (!resume && v === 'project' && route.id === m.id);
-      const title = resume ? m.name : (S.byId[m.id] ? S.byId[m.id].title : m.name);
-      // One line that stays put: what the resume states, or what kind of thing it is.
-      const sub = lost ? 'No longer on the server' : resume ? (resumeLabel(m) || 'Resume') : S.byId[m.id] && !S.byId[m.id].computational ? 'Project, not ranked' : 'Project';
+      const title = railName(m);
+      // A held resume is its name alone (its degree line was cut past use here; its own page has it whole).
+      // Under anything else, one line that stays put: that it is lost, or what kind of thing it is.
+      const sub = lost ? 'No longer on the server' : resume ? '' : S.byId[m.id] && !S.byId[m.id].computational ? 'Project, not ranked' : 'Project';
       const mark = '<span class="yi__mark' + (on ? ' yi__mark--on' : '') + '"' + (on && resumes.length > 1 ? ' title="Shown in every project’s list"' : '') + '>' + icon(resume ? 'user' : 'doc') + '</span>';
       // A long title is cut at two lines; the whole of it shows on hover.
-      const body = '<span class="yi__body"><b title="' + esc(title) + '">' + esc(title) + '</b><small title="' + esc(sub) + '">' + esc(sub) + '</small></span>';
+      const body = '<span class="yi__body"><b title="' + esc(title) + '">' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>';
       return lost ? '<div class="yi yi--lost">' + mark + body + '</div>'
         : '<a class="yi' + (on ? ' yi--on' : '') + '" href="' + (resume ? '#/r/' + enc(m.id) : href(m.id)) + '"' + (here ? ' aria-current="page"' : '') + '>' + mark + body + '</a>';
     };
@@ -345,7 +351,7 @@
   function drawBanner() {
     const gone = lostItems();
     const again = gone.filter(m => m.text);
-    $('banner').innerHTML = gone.length ? '<div class="banner" role="status">' + icon('alert') + '<p>' + (gone.length === 1 ? '<b>' + esc(shownName(gone[0])) + '</b> is no longer on the server.' : '<b>' + many(gone.length, 'of your items', 'of your items') + '</b> are no longer on the server.') + '</p>' +
+    $('banner').innerHTML = gone.length ? '<div class="banner" role="status">' + icon('alert') + '<p>' + (gone.length === 1 ? '<b>' + nm(gone[0]) + '</b> is no longer on the server.' : '<b>' + many(gone.length, 'of your items', 'of your items') + '</b> are no longer on the server.') + '</p>' +
       // Its buttons are plain: the band already stands out, and the page keeps its one ink action.
       (again.length ? '<button type="button" class="btn btn--sm" data-readd>' + icon('redo') + 'Add ' + (gone.length === 1 ? 'it' : 'them') + ' again</button>' : '') +
       '<button type="button" class="btn btn--sm" data-forget>Remove' + (gone.length === 1 ? '' : ' them') + '</button></div>' : '';
@@ -494,7 +500,7 @@
       const line = degreeLine({ degrees: got.degrees, fields: got.fields, reason: got.reasons[mode] });
       rows = row('Degree', line === 'No degree stated' ? 'None stated' : esc(line)) + row('Recognised terms', fmt(got.terms));
       // A degree outside computing is left out at either setting; no degree stated, only at "left out".
-      if (!got.passes[mode]) say = gateSays(got.reasons[mode]) + (got.reasons[mode] === 'RESUME_NO_STEM_DEGREE' ? ' It can still be added, but it is not ranked at either setting.' : ' It can still be added; it will not be ranked at this setting.');
+      if (!got.passes[mode]) say = got.reasons[mode] === 'RESUME_NO_STEM_DEGREE' ? gateSays(got.reasons[mode]) + ' It can still be added, but it is not ranked at either setting.' : 'It states no degree, so it is left out at this setting. It can still be added.';
     } else {
       // Your resume, when one is shown in project lists and is ranked, is ranked for this project too.
       const act = activeId(), pool = S.overview.pools[mode] + (act && S.held[act] && S.held[act].passes[mode] ? 1 : 0);
@@ -562,13 +568,13 @@
   }
   function removeItem(id) {
     const m = findMine(id); if (!m) return Promise.resolve();
-    const wasActive = S.active === id, shown = shownName(m);
+    const wasActive = S.active === id;
     const gone = () => {
       S.mine = S.mine.filter(x => x.id !== id); saveMine();
       S.removed = [id].concat(S.removed.filter(x => x !== id)).slice(0, 40); store('rm.removed', S.removed);
       if (S.active === id) { const next = mineOf('resume').filter(x => isHeld(x.id)).pop(); S.active = next ? next.id : null; store('rm.active', S.active); S.fit = null; }
       if (S.held) delete S.held[id];
-      if (m.text) toast('Removed “' + esc(shown) + '”.', 'Undo', () => undoRemove(m, wasActive, shown));
+      if (m.text) toast('Removed “' + nm(m) + '”.', 'Undo', () => undoRemove(m, wasActive));
     };
     return api(m.kind === 'resume' ? 'resume-remove' : 'match-remove', { id: id, holder: holder() }).catch(() => {}).then(() => { gone(); return api('projects'); }).then(rows => setProjects(rows), () => {}).then(() => {
       if ((route.view === 'placed' || route.view === 'project') && route.id === id) location.hash = '#/';
@@ -585,13 +591,13 @@
     toastTimer = setTimeout(() => { el.hidden = true; toastDo = null; }, 9000);
   }
   // Removing is undone by adding the same text again; the server numbers a text by its content, so the address comes back too.
-  function undoRemove(m, wasActive, shown) {
+  function undoRemove(m, wasActive) {
     return api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text, holder: holder() }).then(r => {
       S.mine = S.mine.concat([Object.assign({}, m, { id: r.id })]); saveMine();
       S.removed = S.removed.filter(x => x !== m.id); store('rm.removed', S.removed);
       if (wasActive || (m.kind === 'resume' && !activeId())) { S.active = r.id; store('rm.active', r.id); S.fit = null; }
       return checkMine().then(() => api('projects')).then(rows => {
-        setProjects(rows); toast('“' + esc(shown || m.name) + '” is back.');
+        setProjects(rows); toast('“' + nm(m) + '” is back.');
         route = { view: null }; render(); ensureFit();
       });
     }).catch(e => toast('It could not be added again: ' + esc(e.message)));
@@ -631,7 +637,7 @@
   const caret = '<svg class="i st__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   // bare: the menu's button already says what it is, so it has no heading of its own.
   function pop(name, label, options, value, figs, bare) {
-    return '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden>' + (bare ? '' : '<p class="pop__h"><span>' + label + '</span>' + (figs ? '<small>' + figs + '</small>' : '') + '</p>') +
+    return '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden>' + (bare && !figs ? '' : '<p class="pop__h"><span>' + (bare ? '' : label) + '</span>' + (figs ? '<small>' + figs + '</small>' : '') + '</p>') +
       '<div class="pop__opts" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' + options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '"><span class="pop__dot" aria-hidden="true"></span><span class="pop__name">' + o[1] + '</span><span class="pop__fig">' + o[2] + '</span></button>').join('') + '</div></div>';
   }
   const mixName = w => w === 1 ? 'Exact terms only' : w === 0 ? 'Meaning only' : pct(w) + ' exact, ' + pct(1 - w) + ' meaning';
@@ -642,7 +648,7 @@
   }
   function mixPop(value) {
     const best = Math.max.apply(null, MIXES.map(m => SCORED[m[0]]));
-    return pop('w', 'Score mix', MIXES.map(m => [m[0], mixName(m[0]), SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), value, 'mean nDCG@5');
+    return pop('w', 'Score mix', MIXES.map(m => [m[0], mixName(m[0]), SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), value, 'mean nDCG@5', true);
   }
   // The two settings, the same on a project and on a resume's page: each opens the menu it always did,
   // and says Reset only while it is not the default.
@@ -681,8 +687,7 @@
     }).catch(e => {
       if (route.view !== 'placed' || route.id !== id) return;
       const removed = !findMine(id) && S.removed.indexOf(id) >= 0;
-      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || (removed ? 'Resume removed' : 'Resume not found')) + '</h1><p class="meta">' + (removed ? 'You removed this resume. <a class="link" href="#/">Back to yours</a>' : 'This resume is no longer on the server.') + '</p></div>' +
-        (findMine(id) && findMine(id).text ? '<div class="plh__acts"><button type="button" class="btn btn--ink" data-readd="' + esc(id) + '">' + icon('redo') + 'Add it again</button></div>' : '') : failure(e, true);
+      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || (removed ? 'Resume removed' : 'Resume not found')) + '</h1><p class="meta">' + (removed ? 'You removed this resume. <a class="link" href="#/">Back to yours</a>' : 'This resume is no longer on the server.') + '</p></div>' : failure(e, true);
       if (e.missing) checkMine().then(() => { drawRail(); drawBanner(); });
     });
   }
@@ -690,9 +695,8 @@
   function bandsHTML(k) {
     const n = k.listed || 1, bands = [[k.first, '1st', 'b1'], [k.top5 - k.first, '2nd to 5th', 'b2'], [k.top20 - k.top5, '6th to 20th', 'b3'], [k.top100 - k.top20, '21st to 100th', 'b4'], [k.listed - k.top100, 'Below 100th', 'b5']];
     return '<figure class="bands"><div class="bands__bar" role="img" aria-label="' + esc(bands.map(b => b[1] + ': ' + b[0]).join(', ')) + '">' +
-      bands.map(b => b[0] ? '<i class="' + b[2] + '" style="flex-grow:' + b[0] + '"></i>' : '').join('') + '</div>' +
-      // The picture has a key and no figures: the heading above counts the same projects.
-      '<figcaption>' + bands.map(b => b[0] ? '<span class="bands__k"><i class="' + b[2] + '"></i>' + b[1] + '</span>' : '').join('') + '</figcaption></figure>';
+      // The bar stands alone under the heading that counts the same projects; each part says what it is on hover.
+      bands.map(b => b[0] ? '<i class="' + b[2] + '" style="flex-grow:' + b[0] + '" title="' + b[1] + ': ' + many(b[0], 'project') + '"></i>' : '').join('') + '</div></figure>';
   }
   function readHTML(f) {
     const g = f.reading;
@@ -737,11 +741,10 @@
         if (bad.length) {
           const e = bad[0];
           W.failed = true;
-          // One this browser still lists is lost, not removed: the page says what the band says, with the same way back.
+          // One this browser still lists is lost, not removed: the page says what the band says, and the band has the way back.
           const lost = findMine(id), removed = !lost && S.removed.indexOf(id) >= 0;
           $('proj').innerHTML = '<div class="ph"><div class="ph__row"><div class="ph__main">' + (e.missing ? '<h1 class="ph__title">' + (lost ? esc(shownName(lost)) : removed ? 'Project removed' : 'Project not found') + '</h1><p class="ph__meta ph__meta--say">' +
-            (lost ? 'This project is no longer on the server.' : (removed ? 'You removed this project description.' : /^m-/.test(id) ? 'It is no longer on the server.' : 'There is no project with the number ' + esc(id) + '.') + ' <a class="link" href="#/">Back to the start</a>') + '</p>' : failure(e, true)) + '</div>' +
-            (e.missing && lost && lost.text ? '<div class="ph__acts"><button type="button" class="btn btn--ink" data-readd="' + esc(id) + '">' + icon('redo') + 'Add it again</button></div>' : '') + '</div></div>';
+            (lost ? 'This project is no longer on the server.' : (removed ? 'You removed this project description.' : /^m-/.test(id) ? 'It is no longer on the server.' : 'There is no project with the number ' + esc(id) + '.') + ' <a class="link" href="#/">Back to the start</a>') + '</p>' : failure(e, true)) + '</div></div></div>';
           if (e.missing && lost) checkMine().then(() => { drawRail(); drawBanner(); });
           return;
         }
@@ -859,7 +862,9 @@
     const mine = mineOf('resume').filter(x => isHeld(x.id));
     const pick = W.extra && mine.length > 1 ? '<label class="lfoot__pick"><span>Your resume</span><select id="you-pick" aria-label="Which of your resumes to show in the list">' + mine.map(x => '<option value="' + esc(x.id) + '"' + (x.id === W.extra ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' : '';
     const line = say => {
-      el.innerHTML = (g ? '<p class="grades"><span class="grades__key">' + gradeMark(3) + 'relevant ' + gradeMark(1) + 'partly ' + gradeMark(0) + 'not<span class="sep">·</span>graded by hand</span><span id="ndcg">' + say + '</span></p>' : '') +
+      // The key is the three marks alone (the year above says "graded by hand"), so the score stays on its line
+      // even when it has to say that yours is not counted.
+      el.innerHTML = (g ? '<p class="grades"><span class="grades__key" title="Grades given by hand">' + gradeMark(3) + 'relevant ' + gradeMark(1) + 'partly ' + gradeMark(0) + 'not</span><span id="ndcg">' + say + '</span></p>' : '') +
         '<div class="lfoot__row">' + showHTML('top', [5, 10, 20], S.prefs.top) + pick + '</div>';
     };
     if (!g) { line(''); return; }
@@ -1239,8 +1244,7 @@
         '<span class="set"><button type="button" class="st__btn" data-pop="area" aria-expanded="false" aria-controls="pop-area">' + (off ? 'Not ranked' : b.area ? AREAS[b.area] : 'Kind of work') + caret + '</button>' + pop('area', 'Kind of work', kinds, off ? 'stopped' : b.area) + '</span>' +
         (off ? '' : '<button type="button" class="kf" data-graded aria-pressed="' + !!b.graded + '">Graded by hand</button>') +
         '<span class="bf__sort" id="b-sort">' + seg('sort', sorts, b.sort, 'Order') + '</span></div>' +
-      '<div id="b-list"></div>' +
-      (off ? '' : '<p class="bend" id="b-end"><button type="button" class="link link--quiet" data-scope="stopped">' + fmt(stopped.length) + ' more projects name no computing work and are not ranked</button></p>') + '</div>';
+      '<div id="b-list"></div></div>';
     drawBrowseList();
     if (act) ensureFit().then(f => { if (f && route.view === 'browse') drawBrowseList(); });
   }
@@ -1265,7 +1269,7 @@
     const got = S.found[q.trim()]; if (!got) return null;
     if (got.groups) return got;
     const nw = (got.words || []).length, by = {}, out = [];
-    const better = (x, y) => x.n !== y.n ? x.n > y.n : (x.wt || 0) !== (y.wt || 0) ? (x.wt || 0) > (y.wt || 0) : x.tn !== y.tn ? x.tn > y.tn : x.at === 'title' && y.at !== 'title';
+    const better = (x, y) => x.n !== y.n ? x.n > y.n : !!x.beside !== !!y.beside ? !!x.beside : (x.wt || 0) !== (y.wt || 0) ? (x.wt || 0) > (y.wt || 0) : x.tn !== y.tn ? x.tn > y.tn : x.at === 'title' && y.at !== 'title';
     got.rows.forEach(x => {
       const p = S.byId[x.id]; if (!p) return;
       const k = p.yours ? p.id : grantKey(p.id);
@@ -1282,8 +1286,9 @@
       g.inTitle = nw > 0 && g.hit.tn >= nw;
     });
     const k = g => g.main._k, title = g => g.hit.at === 'title';
-    // Projects with the same number of the words: the ones with the rarer words first (the server weighs them).
-    out.sort((a, b) => ((b.hit.n || 0) - (a.hit.n || 0)) || (!!a.hit.near - !!b.hit.near) || ((b.hit.wt || 0) - (a.hit.wt || 0)) || (title(b) - title(a)) || (b.inTitle - a.inTitle) || (b.graded - a.graded) || (!!b.hit.beside - !!a.hit.beside) || (k(a) > k(b) ? 1 : k(a) < k(b) ? -1 : 0));
+    // Projects with the same number of the words: the ones with the words together as a phrase first, then the
+    // ones with the rarer words (the server finds the phrase and weighs the words).
+    out.sort((a, b) => ((b.hit.n || 0) - (a.hit.n || 0)) || (!!a.hit.near - !!b.hit.near) || (!!b.hit.beside - !!a.hit.beside) || ((b.hit.wt || 0) - (a.hit.wt || 0)) || (title(b) - title(a)) || (b.inTitle - a.inTitle) || (b.graded - a.graded) || (k(a) > k(b) ? 1 : k(a) < k(b) ? -1 : 0));
     got.groups = out;
     return got;
   }
@@ -1292,14 +1297,14 @@
   function foundParts(F, keep, split) {
     const full = [], near = [], off = [], out = [];
     F.groups.forEach(g => { if (keep(g)) (g.ranked ? (g.hit.near ? near : full) : off).push(g); });
-    const closest = 'No project has all of these words. Closest:';
+    const closest = 'No project has all of these words. These come closest.';
     if (!F.all) { if (full.length) out.push({ say: closest, items: full }); }
     else if (split) {
       const t = full.filter(g => g.hit.at === 'title'), d = full.filter(g => g.hit.at !== 'title');
       if (t.length) out.push({ head: 'Title and details', items: t });
       if (d.length) out.push({ head: 'Description', items: d });
     } else if (full.length) out.push({ items: full });
-    if (near.length) out.push({ say: full.length ? 'With all but one of the words:' : closest, items: near });
+    if (near.length) out.push({ say: full.length ? 'With all but one of the words' : closest, items: near });
     if (off.length) out.push({ head: 'Not ranked: names no computing work', items: off });
     return out;
   }
