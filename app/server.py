@@ -46,6 +46,7 @@ MAX_FAILURES, FAILURE_WINDOW = 10, 5 * 60
 GUARD = threading.Lock()
 MAX_MATCHES = 200                # pasted descriptions kept by a hosted server
 HOLDER = re.compile(r'[A-Za-z0-9_-]{8,64}')   # the shape of a browser's holder token
+STARTED = secrets.token_hex(4)   # names this run of the server; pasted items do not outlive it
 
 LOGIN_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -133,7 +134,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def send_json(self, body, status=200):
-        self.send_body(json.dumps(body).encode('utf-8'), 'application/json; charset=utf-8', status)
+        # Every answer names this run of the server, so an open page can tell that it was restarted
+        # (and so holds nothing the page added) without being reloaded.
+        self.send_body(json.dumps(body).encode('utf-8'), 'application/json; charset=utf-8', status, extra=(('X-Started', STARTED),))
 
     def redirect(self, where, extra=()):
         self.send_response(303)

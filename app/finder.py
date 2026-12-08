@@ -11,12 +11,22 @@ A query is read the way a person types it:
 Nothing here touches how resumes are scored.
 """
 import bisect
+import math
 import re
 import unicodedata
 
-FILLER = frozenset('''a an the of for and or in on at to with by from about into as is are was be it its this that
-these those i me my we our you your one ones project projects grant grants thing things something anything stuff
-find show looking look want which what where who how do does any some'''.split())
+# Words of asking and talking, never searched: "which projects use deep learning on MRI" is a search for
+# deep, learning and MRI, and "the" alone is nothing to look for.
+FILLER = frozenset('''a an the of for and or but nor in on at to with without by from about into onto as than then so if
+is are was were be been being am do does did done have has had having can could would should will shall may might must
+it its this that these those there here i me my we our you your they them their he she his her
+which what where who whom whose how why when any some each every both either such same other another also just only very
+find show showing list give tell get see looking look want wanted need needs please
+use uses used using involve involves involved involving include includes included including
+related relating regarding concerning based between among within across during while'''.split())
+# Words that say "a project" and little else: left out beside other words, searched when they are all there is.
+LOOSE = frozenset('''one ones project projects grant grants study studies research thing things something anything
+stuff work works working'''.split())
 # NIH institutes and centres by the code NIH uses; the same names app.js shows, so a search for "aging" finds NIA.
 INSTITUTES = {
     'NCI': 'Cancer', 'NHLBI': 'Heart, lung and blood', 'NIAID': 'Allergy and infectious diseases', 'NIMH': 'Mental health',
@@ -154,7 +164,8 @@ class Finder:
     def find(self, q, pasted=()):
         """pasted: the asker's own descriptions, as (id, title, text, terms)."""
         typed = [w for w in words_of(q) if len(w) > 1][:MAX_WORDS * 2]
-        kept = [w for w in typed if w not in FILLER] or typed
+        said = [w for w in typed if w not in FILLER]
+        kept = [w for w in said if w not in LOOSE] or said
         dropped = [w for w in typed if w not in kept]
         kept = list(dict.fromkeys(kept))[:MAX_WORDS]
         rows = dict(self.rows)
@@ -211,11 +222,12 @@ class Finder:
             beside = re.compile(r"[^a-z0-9]+".join(entry['_way'] for entry in words), re.I)
 
         hits, most = [], 0
+        used = [0] * len(words)      # how many projects have each word; the fewer, the more the word says
         for project_id, row in rows.items():
             n = tn = outside = 0
             num = False
-            first_text = None
-            for entry in words:
+            has, in_text_only = [], []
+            for at, entry in enumerate(words):
                 forms = entry['_set']
                 in_title = bool(forms) and not row['title'].isdisjoint(forms)
                 in_details = bool(forms) and not row['details'].isdisjoint(forms)
@@ -226,24 +238,34 @@ class Finder:
                 n += 1
                 tn += in_title
                 num = num or in_number
+                has.append((at, in_title))
+                used[at] += 1
                 if not (in_title or in_details or in_number):
                     outside += 1
-                    first_text = first_text or entry
+                    in_text_only.append(at)
             if n:
                 most = max(most, n)
-                hits.append((n, tn, outside, num, first_text, project_id, row))
+                hits.append([n, tn, outside, num, in_text_only, project_id, row, has])
+        # Among projects that have the same number of the words, the ones with the rarer words come first, and a
+        # word in the title counts half as much again: for "wearable sensors for sleep", the projects with
+        # "wearable" before those with only sensors and sleep, and a wearable project titled for sleep first.
+        rarity = [math.log(1 + len(rows) / max(1, count)) for count in used]
+        for h in hits:
+            h.append(round(sum(rarity[at] * (1.5 if in_title else 1) for at, in_title in h[7]), 3))
         wanted = len(words) + len(out['missing'])
         out['all'] = most == wanted
         best = [h for h in hits if h[0] == most]
         # With three words or more and only a few projects that have them all, those with all but one follow.
         near = [h for h in hits if h[0] == most - 1] if out['all'] and most >= 3 and len(best) < FEW else []
-        order = lambda h: (-h[1], h[2], h[5])
+        order = lambda h: (-h[8], -h[1], h[2], h[5])
         best.sort(key=order)
         near.sort(key=order)
         if not out['all']:
             best = best[:MAX_CLOSEST]
-        for n, tn, outside, num, first_text, project_id, row in best + near[:MAX_CLOSEST]:
-            found = {'id': project_id, 'n': n, 'tn': tn, 'at': 'text' if outside else 'title'}
+        for n, tn, outside, num, in_text_only, project_id, row, has, weight in best + near[:MAX_CLOSEST]:
+            # The line shown from the description is the one with the rarest of the words found there.
+            first_text = words[max(in_text_only, key=lambda at: rarity[at])] if in_text_only else None
+            found = {'id': project_id, 'n': n, 'tn': tn, 'wt': weight, 'at': 'text' if outside else 'title'}
             if n < most:
                 found['near'] = True
             if num:

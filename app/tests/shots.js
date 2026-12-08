@@ -101,10 +101,10 @@ let chrome = null;   // stopped on every way out, an abort included
   // A changed mix: each row says where it was at the default, and Reset sits beside the setting.
   await go('#/p/' + ENACT); await until('document.querySelector("#pane-brief")'); await top();
   await mix(1);
-  await until('document.querySelector(".row__rank small") && document.querySelector("[data-reset=w]")');
+  await until('document.querySelector(".row__was") && document.querySelector("[data-reset=w]")');
   await sleep(500);
   await shot('05-mix');
-  await click('[data-reset="w"]'); await until('!document.querySelector(".row__rank small") && !document.querySelector("[data-reset]")');
+  await click('[data-reset="w"]'); await until('!document.querySelector(".row__was") && !document.querySelector("[data-reset]")');
 
   // The add form is where text is pasted; a chosen file goes straight to its result.
   await go('#/add/resume'); await until('document.getElementById("a-text")');
@@ -276,7 +276,7 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-activate="' + student + '"]');
   await go('#/p/' + ENACT); await until('document.querySelector(".row--you") && document.querySelector("#pane-brief") && document.querySelector(".years__you")', 30000); await top();
   await mix(1);
-  await until('document.querySelector(".row__rank small") && /yours not counted/.test(document.getElementById("lfoot").textContent)', 20000);
+  await until('document.querySelector(".row__was") && /yours not counted/.test(document.getElementById("lfoot").textContent)', 20000);
   await sleep(500);
   await shot('n1-mix-tabs');
   await click('[data-reset="w"]'); await sleep(700);
