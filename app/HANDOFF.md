@@ -72,7 +72,7 @@ Done and verified (119 checks pass, rankings identical to Kyle's model):
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `f9fad3b` (the cut-down interface) on 2026-12-08. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the new sign-in page and the data routes answer 401. Nobody has yet walked the new interface on the live site past the sign-in, where alone the content policy applies. Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
+- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `0e264ee` (the cut-down interface, PDF upload, passage vectors made ahead) on 2026-12-08. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the new sign-in page and the data routes answer 401. Nobody has yet walked the new interface on the live site past the sign-in, where alone the content policy applies. Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
 - Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
