@@ -1,5 +1,5 @@
 # Fly.io settings for the hosted Resume Matcher. See app/DEPLOY.md.
-# Written by hand on 2026-12-07 and not yet run through fly. RM_PASSWORD and RM_HOSTS are secrets, never set here.
+# Deployed with this file on 2026-12-07. RM_PASSWORD and RM_HOSTS are secrets, never set here.
 app = "resumematcher"                 # the name given to `fly apps create`
 primary_region = "iad"
 

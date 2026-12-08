@@ -63,7 +63,7 @@ Done and verified (58 checks pass, rankings identical to Kyle's model):
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The hosted app has never been used in a browser over HTTPS. On 2026-12-07 Ben created the Fly.io app `resumematcher` and the image built and deployed, but the server refused to start: `RM_HOSTS` was right, so the password set was shorter than 12 characters. Setting a longer one (`fly secrets set RM_PASSWORD=… -a resumematcher`) restarts it. The image on Fly predates the second session's work; `fly deploy` again to update it.
+- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `767e0e3` on 2026-12-07. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the sign-in and the data routes answer 401. Nobody has yet walked it in a browser past the sign-in. Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
 - Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
