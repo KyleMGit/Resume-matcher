@@ -41,6 +41,7 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   const key = k => ev('document.dispatchEvent(new KeyboardEvent("keydown", {key: ' + JSON.stringify(k) + ', bubbles: true}))');
   const type = (sel, text) => ev('(function(){var i=document.querySelector(' + JSON.stringify(sel) + '); i.value=' + JSON.stringify(text) + '; i.dispatchEvent(new Event("input",{bubbles:true}));})()');
   const text = sel => ev('(document.querySelector(' + JSON.stringify(sel) + ')||{textContent:""}).textContent');
+  const sheetHead = 'document.querySelector("#pane-sheet h2").textContent';
   // Chooses a file through the page's own button and the browser's file chooser.
   const choose = async (sel, file) => {
     chooser = null; await click(sel);
@@ -54,19 +55,21 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   await size(1500, 1000);
   const P = '#/p/4R01NS120922-02', E = '#/p/5U24TR004111-04';
 
+  // All projects: one row per grant, the fiscal years of a grant NIH lists twice shown on its one row.
   await send('Page.navigate', { url: BASE + '#/projects' });
   await until('document.querySelectorAll(".brow").length > 100', 30000);
   await ev('localStorage.clear()'); await send('Page.reload'); await sleep(800);
-  ok('projects load', await until('document.querySelectorAll(".brow").length === 1116', 30000));
+  ok('projects load, one row per grant', await until('document.querySelectorAll("#b-list .brow").length === 711', 30000), await ev('document.querySelectorAll("#b-list .brow").length'));
   const count = () => ev('((document.querySelector(".bcount")||{}).textContent||"").split(" ")[0]');
-  ok('count is 1,116, grouped by institute', await count() === '1,116' && await ev('document.querySelectorAll(".bg").length') > 10, await text('.bcount'));
+  ok('count is 711 grants, grouped by institute', await count() === '711' && await ev('document.querySelectorAll(".bg").length') > 10, await text('.bcount'));
+  ok('ENACT is one row with both fiscal years', await ev('(function(){var r=Array.from(document.querySelectorAll("#b-list .brow")).filter(function(a){return /ENACT: Translating/.test(a.textContent)}); return r.length === 1 && /2025/.test(r[0].textContent) && /2026/.test(r[0].textContent);})()'));
   await type('#b-q', 'alzheimer'); const found = await count();
-  ok('filter narrows', found !== '1,116' && found !== '0' && found !== '', found);
+  ok('filter narrows', found !== '711' && found !== '0' && found !== '', found);
   await type('#b-q', '');
-  await click('[data-area="imaging"]'); ok('kind of work narrows to imaging', await count() === '42');
-  await click('[data-seg="scope"] [data-v="stopped"]'); ok('stopped list', await count() === '1,126');
+  await click('[data-area="imaging"]'); ok('kind of work narrows to imaging', await count() === '30', await count());
+  await click('[data-seg="scope"] [data-v="stopped"]'); ok('stopped list', await count() === '731', await count());
   await click('.brow'); await until('document.querySelector("#pane-brief")', 20000);
-  ok('a stopped project says so', await ev('!!document.querySelector(".st--stop") && /Nothing was ranked/.test(document.querySelector("#pane-brief").textContent) && document.querySelectorAll(".row").length === 0'));
+  ok('a stopped project says so', await ev('!!document.querySelector(".stopped") && /no resumes were ranked/.test(document.querySelector(".stopped").textContent) && document.querySelectorAll(".row").length === 0'));
 
   await go(P); ok('project: 5 real results', await until('document.querySelectorAll(".row").length === 5', 20000));
   ok('top result is the CSV top result', await ev('document.querySelector(".row").dataset.id') === '81042872');
@@ -107,8 +110,9 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   const eighth = await ev('document.querySelectorAll(".row")[7].dataset.id');
   await ev('document.querySelectorAll(".row .keep")[7].click()'); await click('[data-seg="top"] [data-v="5"]'); await until('document.querySelectorAll(".row").length === 5');
   await go('#/shortlist'); await until('document.querySelectorAll(".srow").length === 2');
+  ok('the shortlist names the fiscal year of each project', /fiscal 20\d\d/.test(await text('#page')));
   await ev('document.querySelectorAll(".srow__a")[1].click()');
-  ok('a kept resume outside the top 5 still opens, with its true rank', await until('document.querySelector("#pane-sheet") && /^8th/.test(document.querySelector(".wh__rank").textContent) && document.querySelectorAll(".row").length === 6 && !!document.querySelector(".rl__gap")', 20000), eighth);
+  ok('a kept resume outside the top 5 still opens, with its true rank', await until('document.querySelector("#pane-sheet") && /, 8th of 781$/.test(' + sheetHead + ') && document.querySelectorAll(".row").length === 6 && !!document.querySelector(".rl__gap")', 20000), eighth);
   await key('k');
   await go('#/shortlist'); ok('shortlist row', await until('document.querySelectorAll(".srow").length === 1'));
   await send('Page.reload'); ok('shortlist survives reload', await until('document.querySelectorAll(".srow").length === 1', 20000));
@@ -117,56 +121,66 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   // A pasted project description (the examples are invented).
   await go('#/add/project'); await until('document.getElementById("a-go")');
   ok('button waits for text', await ev('document.getElementById("a-go").disabled'));
-  await click('[data-eg="0"]'); ok('the text is read as it is written', await until('/Passes/.test(document.getElementById("a-read").textContent) && document.querySelectorAll("#a-read .kind").length === 4', 20000));
+  await click('[data-eg="0"]'); ok('the text is read as it is written', await until('/Passes/.test(document.getElementById("a-read").textContent) && document.querySelectorAll("#a-read [title^=\\"Found in\\"]").length === 4', 20000));
   await click('#a-go');
   ok('pasted description ranks', await until('/#\\/p\\/m-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".row").length === 5', 30000), await ev('location.hash'));
   const mid = await ev('location.hash.split("/")[2]');
   ok('it is listed as yours, in the rail and on the server', await ev('!!document.querySelector(".yi[href=\\"#/p/' + mid + '\\"]")') && await ev('fetch("/api/projects").then(function(r){return r.json()}).then(function(a){return a.filter(function(p){return p.yours}).length})') >= 1);
   await go('#/add/project'); await until('document.getElementById("a-go")'); await click('[data-eg="3"]'); await until('/Stopped/.test(document.getElementById("a-read").textContent)', 20000); await click('#a-go');
-  ok('café text is stopped at the gate', await until('document.querySelector("#pane-brief") && /Nothing was ranked/.test(document.querySelector("#pane-brief").textContent)', 30000));
+  ok('café text is stopped at the gate', await until('document.querySelector(".stopped") && /project gate stopped it/.test(document.querySelector(".stopped").textContent) && document.querySelectorAll(".row").length === 0', 30000));
 
   // A pasted resume (invented): read, placed in every project's list, opened inside one.
   await go('#/add/resume'); await until('document.getElementById("a-go")'); await click('[data-eg="0"]');
   ok('a pasted resume is read as it is written', await until('/Passes/.test(document.getElementById("a-read").textContent)', 20000));
   await click('#a-go');
-  ok('it is placed in the project lists', await until('/#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".prow").length === 10', 60000), await text('.tally'));
-  ok('its rank in every list is drawn, and each row says which terms it shares', await ev('!!document.querySelector(".sky") && document.querySelectorAll(".prow__terms").length === 10'));
-  await click('.prow');
-  ok('it opens inside a project list at its own rank', await until('document.querySelector("#pane-sheet.why--you") && document.querySelector(".row--you[data-on]") && /of 782/.test(document.querySelector(".wh__rank").textContent)', 30000));
-  ok('a pasted resume is told what would move it up', await ev('/What would move it up/.test(document.getElementById("band").textContent)'));
+  ok('it is placed in the project lists, one row per grant', await until('/#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".prow").length === 10', 60000), await text('.tally'));
+  ok('the bands count each of the 711 grants once', await ev('Array.from(document.querySelectorAll(".bands__k b")).reduce(function(s,b){return s + Number(b.textContent.replace(/,/g,""))}, 0)') === 711);
+  ok('the placement says it is one of 782 in each list, and each row says which terms it shares', await ev('/one of 782 resumes/.test(document.querySelector(".tally").textContent) && document.querySelectorAll(".prow__terms").length === 10'));
+  // The tenth row down, where other resumes rank above it.
+  await ev('document.querySelectorAll(".prow")[9].click()');
+  ok('it opens inside a project list at its own rank', await until('document.querySelector("#pane-sheet.why--you") && document.querySelector(".row--you[data-on]") && /^Your resume, \\d+\\w\\w of 782$/.test(' + sheetHead + ')', 30000));
+  ok('a pasted resume is told what would move it up', await ev('!!document.querySelector(".part--lack") && /What would move it up/.test(document.querySelector(".part--lack").textContent)'));
   await go('#/add/resume'); await until('document.getElementById("a-go")'); await click('[data-eg="2"]'); await until('/Stopped/.test(document.getElementById("a-read").textContent)', 20000); await click('#a-go');
   ok('a degree outside computing is stopped at the degree gate', await until('/not ranked for any project/.test((document.getElementById("pl-body")||{}).textContent||"")', 60000));
 
-  // Bringing your own files: a Word resume chosen with the button, a text project dropped on the page.
+  // Bringing your own files: a Word resume chosen with the button, a text project dropped on the text box.
   await go('#/'); await ev('localStorage.clear()'); await send('Page.reload'); await until('document.querySelector(".bring")', 30000);
-  ok('the first screen asks for a resume or a project', await ev('document.querySelectorAll("[data-choose]").length >= 2 && !!document.querySelector(".drop")'));
+  ok('the first screen asks for a resume or a project', await ev('document.querySelectorAll("[data-choose]").length >= 2 && !!document.querySelector(".bring")'));
   ok('a fake PDF is refused in plain words', await choose('[data-choose="resume"]', path.join(scratch, 'not-really.pdf')) && await until('location.hash === "#/add/resume" && /PDF/.test(((document.querySelector(".filebar__err")||{}).textContent)||"")', 20000), await text('.filebar__err'));
   ok('a .docx resume is read on the server', await choose('[data-choose="resume"]', path.join(FIX, 'invented-resume.docx')) && await until('/invented-resume\\.docx/.test(document.getElementById("filebar").textContent) && document.getElementById("a-text").value.length > 300 && /Passes/.test(document.getElementById("a-read").textContent)', 30000));
   ok('nothing is added until asked', await ev('(JSON.parse(localStorage.getItem("rm.mine")||"[]")).length === 0 && !document.querySelector(".yi")'));
   await click('#a-go');
   ok('the uploaded resume is placed', await until('/#\\/r\\/r-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".prow").length > 0 && !!document.querySelector(".tally")', 60000));
   const rid = await ev('location.hash.split("/")[2]');
-  ok('it is listed as theirs in the rail', await until('/invented-resume\\.docx/.test((document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")||{}).textContent||"") && /Top 5 in/.test(document.getElementById("rail").textContent)', 30000));
-  await go(E); await until('document.querySelectorAll(".row").length >= 5', 20000);
-  const you = await ev('(function(){var y=document.querySelector(".you"), r=document.querySelector(".row--you"); return y && r ? (y.textContent.match(/rank (\\d+)/)||[])[1] + "|" + r.querySelector(".row__rank").textContent : "";})()');
+  ok('it is listed as theirs in the rail', await until('/invented-resume\\.docx/.test((document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")||{}).textContent||"")', 30000));
+  await click('[data-rename]'); await until('document.getElementById("pl-rename")');
+  await ev('(function(){var i=document.getElementById("pl-rename"); i.value="Invented resume, renamed"; i.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));})()');
+  ok('it can be renamed', await until('/Invented resume, renamed/.test(document.getElementById("pl-name").textContent) && /Invented resume, renamed/.test(document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]").textContent)'));
+  await go(E); await until('document.querySelectorAll(".row").length >= 5 && document.querySelector(".you")', 20000);
+  const you = await ev('(function(){var y=document.querySelector(".you"), r=document.querySelector(".row--you"); return y && r ? (y.textContent.match(/would be (\\d+)/)||[])[1] + "|" + r.querySelector(".row__rank").textContent : "";})()');
   ok('it is in every project list at its true rank, marked as theirs', !!you && you.split('|')[0] === you.split('|')[1], you);
+  ok('every count on the page includes it: 782 of 2,484 pass, 782 compared, of 782', await ev('(function(){var v=document.querySelectorAll(".st .st__v"); return /^782\\s*of 2,484 pass/.test(v[1].textContent) && /^782/.test(v[3].textContent) && /of 782/.test(document.querySelector(".you").textContent) && /781 resumes on file/.test(document.querySelector(".you").textContent);})()'), await ev('document.querySelectorAll(".st .st__v")[1].textContent'));
+  ok('both fiscal years are shown, each with its rank', await ev('document.querySelectorAll(".years__y").length === 2 && Array.from(document.querySelectorAll(".years__y")).every(function(y){return /yours \\d+/.test(y.textContent)})'), await text('.years'));
   await send('Page.reload'); await sleep(800);
   ok('it survives a reload', await until('!!document.querySelector(".row--you") && !!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 30000));
   await key('/'); await until('document.getElementById("j-q")');
-  ok('the jump box offers where it ranks best', await until('/Where your resume ranks best/.test(document.getElementById("j-list").textContent)', 20000));
+  ok('the finder offers where it ranks best', await until('/Where your resume ranks best/.test(document.getElementById("j-list").textContent)', 20000));
   await type('#j-q', 'enact'); await until('document.querySelectorAll(".jo").length > 0');
-  ok('the jump box finds ENACT', /ENACT/.test(await text('.jo[aria-selected="true"]')));
+  ok('the finder finds ENACT', /ENACT/.test(await text('.jo[aria-selected="true"]')));
+  await type('#j-q', 'phenotyping'); await until('document.querySelector(".jo__s")', 20000);
+  ok('the finder also matches descriptions, with the passage', await ev('/In the description or NIH terms/.test(document.getElementById("j-list").textContent) && /phenotyping/i.test(document.querySelector(".jo__s").textContent)'));
   await key('Escape'); ok('Esc closes it', await ev('!document.getElementById("j-q")'));
+  // A project file dropped on the text box of the project page is read as a project, not as a resume.
   await go('#/add/project'); await until('document.getElementById("a-text")');
   const projectText = fs.readFileSync(path.join(FIX, 'invented-project.txt'), 'utf8');
-  await ev('(function(){var dt=new DataTransfer(); dt.items.add(new File([' + JSON.stringify(projectText) + '], "invented-project.txt", {type:"text/plain"})); window.dispatchEvent(new DragEvent("dragenter",{dataTransfer:dt,bubbles:true})); var half=document.querySelector("[data-veil=project]"); (half||document.body).dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true}));})()');
-  ok('a dropped .txt project is read', await until('/invented-project\\.txt/.test(document.getElementById("filebar").textContent) && /Passes/.test(document.getElementById("a-read").textContent)', 30000));
+  await ev('(function(){var dt=new DataTransfer(); dt.items.add(new File([' + JSON.stringify(projectText) + '], "invented-project.txt", {type:"text/plain"})); window.dispatchEvent(new DragEvent("dragenter",{dataTransfer:dt,bubbles:true})); document.getElementById("a-text").dispatchEvent(new DragEvent("drop",{dataTransfer:dt,bubbles:true,cancelable:true}));})()');
+  ok('a .txt project dropped on the text box is read as a project', await until('location.hash === "#/add/project" && /invented-project\\.txt/.test(document.getElementById("filebar").textContent) && /Passes/.test(document.getElementById("a-read").textContent) && /It will rank 782 resumes/.test(document.getElementById("a-read").textContent)', 30000), await text('#a-read'));
   await click('#a-go');
   ok('the uploaded project opens like any other, with its own list', await until('/#\\/p\\/m-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll(".row").length >= 5 && !!document.querySelector(".ph .youtag")', 60000));
   const pid = await ev('location.hash.split("/")[2]');
   ok('it is in the rail as theirs', await ev('!!document.querySelector(".yi[href=\\"#/p/' + pid + '\\"]")'));
   await key('/'); await type('#j-q', 'readmission'); await until('document.querySelectorAll(".jo").length > 0');
-  ok('the jump box finds it, marked as theirs', await ev('!!Array.from(document.querySelectorAll(".jo")).find(function(o){return o.getAttribute("href")==="#/p/' + pid + '" && !!o.querySelector(".youtag")})'));
+  ok('the finder finds it, marked as theirs', await ev('!!Array.from(document.querySelectorAll(".jo")).find(function(o){return o.getAttribute("href")==="#/p/' + pid + '" && !!o.querySelector(".youtag")})'));
   await key('Escape');
   // As if the server had restarted: an item this browser added that the server does not hold.
   await ev('localStorage.setItem("rm.mine", JSON.stringify(JSON.parse(localStorage.getItem("rm.mine")).concat([{id:"r-00000000aa",kind:"resume",name:"older-resume.docx",text:"Invented text.",added:1}])))');
@@ -176,6 +190,10 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   await go('#/'); await until('document.querySelector(".desk")', 20000);
   await click('[data-remove="' + rid + '"]');
   ok('a resume can be removed', await until('!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 20000) && await ev('fetch("/api/mine?ids=' + rid + '").then(function(r){return r.json()}).then(function(a){return Array.isArray(a) && !a.some(function(x){return x.id === "' + rid + '"})})'));
+  ok('removing offers an undo', await until('!document.getElementById("toast").hidden && !!document.querySelector("#toast [data-toast]")'));
+  await click('#toast [data-toast]');
+  ok('undo brings it back under the same name', await until('/is back/.test(document.getElementById("toast").textContent) && /Invented resume, renamed/.test((document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")||{}).textContent||"")', 30000));
+  await click('[data-remove="' + rid + '"]'); await until('!document.querySelector(".yi[href=\\"#/r/' + rid + '\\"]")', 20000);
   await click('[data-remove="' + pid + '"]');
   ok('a project can be removed', await until('!document.querySelector(".yi[href=\\"#/p/' + pid + '\\"]")', 20000));
 
@@ -184,20 +202,21 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   ok('rows carry their heaviest terms', await ev('Array.from(document.querySelectorAll(".row__terms")).every(e => e.textContent.trim().length > 0)'));
   ok('terms to look for lead with the rarest', await ev('document.querySelector("#pane-brief .chip").textContent') === 'clinical decision making');
   ok('a graded project shows its grades and its nDCG@5', await ev('document.querySelectorAll(".row .gr").length === 5 && /0\\.90/.test(document.getElementById("grades").textContent)'), await text('#grades'));
+  ok('with no resume added, the list asks for one', await ev('/Add a resume to see where it would rank/.test(document.querySelector(".you").textContent)'));
   await click('[data-pop="w"]'); ok('a step opens its own setting', await ev('!document.getElementById("pop-w").hidden'));
   await key('Escape'); ok('Esc closes the setting', await ev('document.getElementById("pop-w").hidden'));
   await click('[data-pop="w"]'); await click('#pop-w [data-v="1"]'); ok('a change of mix leaves a trail on the rows', await until('document.querySelectorAll(".row .was").length > 0'));
   await click('[data-pop="w"]'); await click('#pop-w [data-v="0.25"]'); await sleep(500);
   await size(1280, 720); await go(E + '/r/26585242');
-  ok('the open resume is in view with its rank', await until('document.querySelector("#pane-sheet") && /^3rd/.test(document.querySelector(".wh__rank").textContent) && document.querySelector("#pane-sheet").getBoundingClientRect().top < 400', 20000));
+  ok('the open resume is in view with its rank', await until('document.querySelector("#pane-sheet") && /, 3rd of 781$/.test(' + sheetHead + ') && document.querySelector("#pane-sheet").getBoundingClientRect().top < 400', 20000));
   ok('the closest passages are shown', await until('document.querySelectorAll(".near__row").length === 3', 30000));
   await size(1500, 1000);
-  await click('#s-vs'); ok('two resumes open side by side', await until('document.querySelectorAll(".vs__col").length === 2 && /ranks above/.test(document.querySelector("#pane-sheet h2").textContent)', 20000));
-  await go(E + '/compare'); ok('the three rankers are compared', await until('document.querySelectorAll(".cmp__col").length === 3 && document.querySelectorAll("#cmp-lines path").length > 0', 20000));
+  await click('#s-vs'); ok('two resumes open side by side', await until('document.querySelectorAll(".vs__col").length === 2 && /ranks above/.test(' + sheetHead + ')', 20000));
+  await go(E + '/compare'); ok('the three rankers are compared, across the page', await until('document.querySelectorAll(".cmp__col").length === 3 && document.querySelectorAll("#cmp-lines path").length > 0 && getComputedStyle(document.querySelector(".listcol")).display === "none"', 20000));
   await go('#/p/does-not-exist'); ok('missing project page', await until('/Project not found/.test(document.getElementById("page").textContent)', 20000));
   await go('#/how'); ok('how it ranks', await until('document.querySelectorAll(".hs").length === 5 && document.querySelectorAll(".nbar:not(.nbar--axis)").length === 4'));
   await size(820, 1100);
-  for (const h of ['#/', P, E + '/r/26585242', '#/projects', '#/add/resume', '#/how']) {
+  for (const h of ['#/', P, E + '/r/26585242', E + '/compare', '#/projects', '#/add/resume', '#/how']) {
     await go(h); await sleep(900);
     ok('no horizontal overflow at 820 wide on ' + h, await ev('document.documentElement.scrollWidth <= window.innerWidth && document.getElementById("main").scrollWidth <= document.getElementById("main").clientWidth + 1'), await ev('document.documentElement.scrollWidth + "/" + document.getElementById("main").scrollWidth'));
   }

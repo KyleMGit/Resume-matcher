@@ -157,10 +157,14 @@ class Engine:
             display = json.loads(DISPLAY_CACHE.read_text(encoding='utf-8'))
         self.display = display
         self.projects = {}
+        self.find_rows = {}          # project id -> (description as shown, description and NIH terms in lower case), for find()
         for project_id, record in store.iter_projects():
             gate = record.get('hard_layer', {})
             meta = record.get('meta', {})
             shown = display.get(project_id, {})
+            described = shown.get('abstract') or record['abstract'] or ''
+            terms = record['terms'] if isinstance(record['terms'], (list, tuple)) else [str(record['terms'] or '')]
+            self.find_rows[project_id] = (described, (described + '\n' + ' ; '.join(map(str, terms))).lower())
             self.projects[project_id] = {
                 'id': project_id,
                 'title': shown.get('title') or record['title'],
@@ -203,6 +207,34 @@ class Engine:
     def list_projects(self):
         with self.lock:
             return list(self.projects.values()) + [self._match_row(m) for m in self.matches.values()]
+
+    def find(self, q):
+        """Stored projects whose description or NIH terms hold every word of q, for the finder.
+        Each comes with a few words of the description around the first word found, or the term."""
+        words = [w for w in re.split(r'[^a-z0-9]+', (q or '').lower()) if len(w) > 1][:8]
+        if not words or sum(map(len, words)) < 3:
+            return []
+        # Each word is matched at the start of a word, so "enac" finds "enacted" but not "tenacity".
+        starts = [re.compile(r'(?<![a-z0-9])' + re.escape(w)) for w in words]
+        out = []
+        for project_id, (described, low) in self.find_rows.items():
+            if not all(s.search(low) for s in starts):
+                continue
+            text = described.lower()
+            found = [(m.start(), w) for s, w in zip(starts, words) for m in [s.search(text)] if m]
+            at = min(found) if found else (-1, '')
+            if at[0] >= 0:
+                start, end = max(0, at[0] - 70), min(len(described), at[0] + len(at[1]) + 90)
+                while start > 0 and described[start - 1].isalnum():
+                    start -= 1
+                while end < len(described) and described[end].isalnum():
+                    end += 1
+                out.append({'id': project_id, 'in': 'description',
+                            'snippet': ('… ' if start else '') + described[start:end].strip() + (' …' if end < len(described) else '')})
+            else:
+                term = next((t.strip() for t in low.split('\n')[-1].split(';') if any(s.search(t) for s in starts)), '')
+                out.append({'id': project_id, 'in': 'terms', 'snippet': term})
+        return out
 
     def _match_row(self, match):
         return {'id': match['id'], 'title': match['title'], 'dept': '', 'agency': '', 'year': None,

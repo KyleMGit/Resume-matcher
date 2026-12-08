@@ -11,7 +11,9 @@ It needs RM_PASSWORD (12 characters or more) and RM_HOSTS (the host names it may
 as, comma separated), and refuses to start without them. See app/DEPLOY.md.
 """
 import argparse
+import base64
 import hmac
+import importlib.util
 import json
 import mimetypes
 import os
@@ -47,7 +49,8 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Resume Matcher</title>
 <style>
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; color: #0f141a; font: 15px/1.5 system-ui, sans-serif; }
+/*font*/
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; color: #0f141a; font: 15px/1.5 "Hanken Grotesk", system-ui, sans-serif; }
 form { display: grid; gap: 14px; width: min(360px, calc(100vw - 48px)); padding: 30px; border: 1px solid #e3e6ea; border-radius: 14px; background: #fff; }
 h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 19px; letter-spacing: -0.01em; }
 h1 span { display: flex; gap: 2px; width: 22px; height: 12px; } h1 i { flex: 1 1 0; border-radius: 2px; background: #2563eb; } h1 i + i { flex-grow: 3; background: #dd5a06; }
@@ -64,6 +67,17 @@ button { height: 42px; border: 0; border-radius: 8px; background: #0f141a; color
 <input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
 <button type="submit">Sign in</button>
 </form></body></html>"""
+
+
+def login_font():
+    """The app's typeface, carried inside the sign-in page: before sign-in no other file is served."""
+    if not hasattr(login_font, 'css'):
+        try:
+            data = base64.b64encode((STATIC / 'fonts' / 'hanken-grotesk-latin-wght-normal.woff2').read_bytes()).decode('ascii')
+            login_font.css = '@font-face { font-family: "Hanken Grotesk"; src: url(data:font/woff2;base64,' + data + ') format("woff2"); font-weight: 100 900; }'
+        except OSError:
+            login_font.css = ''
+    return login_font.css
 
 
 def load():
@@ -160,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             return bool(token) and token in SESSIONS
 
     def login_page(self, note='', status=200):
-        page = LOGIN_PAGE.replace('<!--note-->', f'<p class="err" role="alert">{note}</p>' if note else '')
+        page = LOGIN_PAGE.replace('<!--note-->', f'<p class="err" role="alert">{note}</p>' if note else '').replace('/*font*/', login_font())
         self.send_body(page.encode('utf-8'), 'text/html; charset=utf-8', status)
 
     def sign_in(self):
@@ -199,9 +213,12 @@ class Handler(BaseHTTPRequestHandler):
         get = lambda key, default=None: q.get(key, [default])[0]
         try:
             if name == 'overview':
-                return self.send_json(dict(ENGINE.overview(), hosted=HOSTED))
+                # pdf: whether this copy can read PDF uploads, so the page offers only what it reads.
+                return self.send_json(dict(ENGINE.overview(), hosted=HOSTED, pdf=importlib.util.find_spec('pypdf') is not None))
             if name == 'projects':
                 return self.send_json(ENGINE.list_projects())
+            if name == 'find':                              # projects whose description or NIH terms hold the words
+                return self.send_json(ENGINE.find(get('q', '')))
             if name == 'subject':
                 return self.send_json(ENGINE.subject(get('id')))
             if name == 'rank':

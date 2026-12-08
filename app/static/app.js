@@ -82,10 +82,41 @@
   const bar = (e, m) => '<span class="bar" aria-hidden="true"><i class="bar__e" style="width:' + (e * 100).toFixed(1) + '%"></i><i class="bar__m" style="width:' + (m * 100).toFixed(1) + '%"></i></span>';
   const seg = (name, options, value, label, cls) => '<span class="seg' + (cls ? ' ' + cls : '') + '" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' +
     options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</span>';
-  const gradeMark = g => g == null ? '' : '<span class="gr gr--' + g + '" title="Hand grade: ' + (g === 3 ? 'relevant' : g === 1 ? 'partly relevant' : 'not relevant') + '">' + g + '</span>';
+  // A hand grade is a small circle, full, half or empty, so it cannot be read as a rank or a count.
+  const GRADE = { 3: 'relevant', 1: 'partly relevant', 0: 'not relevant' };
+  const gradeMark = g => g == null ? '' : '<span class="gr gr--' + g + '" role="img" aria-label="Graded ' + GRADE[g] + ' by hand" title="Graded ' + GRADE[g] + ' by hand"></span>';
   const keepMark = on => '<svg class="i bm' + (on ? ' bm--on' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + G.kept + '</svg>';
   const P = () => $('page');
-  const yrTag = rank => '<span class="yr" title="Where your resume would rank here">' + icon('user') + ord(rank) + '</span>';
+  // Where your resume would rank, as a plain figure; a top-five place is marked in your colour.
+  const yrTag = (rank, year) => '<span class="yr' + (rank <= 5 ? ' yr--top' : '') + '" title="Where your resume would rank' + (year ? ', fiscal ' + year : '') + '">' + ord(rank) + (year ? '<small>' + year + '</small>' : '') + '</span>';
+  // NIH lists a grant once per fiscal year, and supplements apart: 5U24TR004111-04 and -05 are one grant, two years.
+  const NIH = /^\d([A-Z0-9]{3}[A-Z]{2}\d{6})-\d{2}(?:A\d)?(S\w+)?$/;
+  const grantKey = id => { const m = NIH.exec(id); return m ? m[1] : id; };
+  const isSupp = id => { const m = NIH.exec(id); return !!(m && m[2]); };
+  const byYear = (a, b) => (a.year || 0) - (b.year || 0) || (isSupp(a.id) ? 1 : 0) - (isSupp(b.id) ? 1 : 0) || a.id.localeCompare(b.id);
+  // The listing a grant opens on: the hand-graded one, else the latest year's own listing.
+  const mainOf = items => items.filter(p => S.gradedIds[p.id])[0] || items.filter(p => !isSupp(p.id) && p.computational).pop() || items.filter(p => !isSupp(p.id)).pop() || items[items.length - 1];
+  // A list of listings folded into one row per grant, in the order the first of each came.
+  function fold(list) {
+    const by = {}, out = [];
+    list.forEach(p => { const k = p.yours ? p.id : grantKey(p.id); if (!by[k]) { by[k] = { key: k, items: [] }; out.push(by[k]); } by[k].items.push(p); });
+    out.forEach(g => { g.items.sort(byYear); g.main = mainOf(g.items); });
+    return out;
+  }
+  // "2025 · 2026", "2026 · 2026 supplement" or "2025 · 12 supplements".
+  function yearsOf(items) {
+    const own = items.filter(p => !isSupp(p.id)).map(p => p.year).filter(Boolean), n = items.length - own.length;
+    return own.join(' · ') + (n ? (own.length ? ' · ' : '') + (n === 1 ? (items.filter(p => isSupp(p.id))[0].year || '') + ' supplement' : many(n, 'supplement')) : '');
+  }
+  // A grant's best place for your resume among its listings: { rank, id, year }.
+  function bestOf(items, ranks) {
+    let best = null;
+    items.forEach(p => { const r = ranks && ranks[p.id]; if (r && (!best || r < best.rank)) best = { rank: r, id: p.id, year: p.year }; });
+    return best;
+  }
+  const yearLabel = p => (p.year || '') + (isSupp(p.id) ? ' supplement' : '');
+  // Titles sort on their words: "(2/2) Randomized…" and "2025 Pittsburgh…" go under R and P.
+  const sortKey = t => norm(t).replace(/^(\d+ \d+ |\d{4} )+/, '');
 
   function api(path, body) {
     const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
@@ -97,11 +128,14 @@
   }
   const failure = (e, retry) => '<div class="note note--err" role="alert">' + icon('alert') + '<div><b>That did not work.</b> ' + esc(e.message) + '</div>' + (retry ? '<button type="button" class="btn btn--sm" data-retry>Try again</button>' : '') + '</div>';
 
+  // What the degree gate read, whole: every level and every field. The gate stores them apart,
+  // so two degrees are named as two ("Master's and bachelor's degrees in …"), never paired up.
   function degreeLine(r) {
     if (r.degrees && r.degrees.length) {
-      const level = ['doctorate', 'masters', 'bachelors', 'associates'].filter(k => r.degrees.indexOf(k) >= 0)[0];
+      const levels = ['doctorate', 'masters', 'bachelors', 'associates'].filter(k => r.degrees.indexOf(k) >= 0);
       const fields = (r.fields || []).map(f => f.replace(/_/g, ' '));
-      return (DEGREE[level] || 'Degree') + (fields.length ? ' in ' + fields.slice(0, 2).join(' and ') : '');
+      const named = levels.length > 1 ? andList(levels.map((k, i) => i ? DEGREE[k].toLowerCase().replace(' degree', '') : DEGREE[k].replace(' degree', ''))) + ' degrees' : DEGREE[levels[0]] || 'Degree';
+      return named + (fields.length ? ' in ' + andList(fields) : '');
     }
     if (r.reason === 'PASS_DEGREE_UNKNOWN') return 'No degree stated';
     if (r.reason === 'PASS_SKILL_EVIDENCE') return 'No computing degree; tools listed';
@@ -132,7 +166,12 @@
     active: store('rm.active') || null,    // the resume shown in every project's list
     recent: store('rm.recent') || [],      // project ids, most recent first
     fit: null,                             // the active resume's place in every list, at the current settings
-    browse: { q: '', scope: 'computational', area: '', sort: 'institute', scroll: 0 },
+    browse: { q: '', scope: 'computational', area: '', sort: (store('rm.prefs') || {}).sort || 'institute', scroll: 0 },
+    grants: {},                            // grant number -> every listing of it, by fiscal year
+    gradedIds: {},                         // listings with hand grades
+    removed: store('rm.removed') || [],    // ids this browser removed, so a stale address can say so
+    list: null,                            // the last list a project was opened from: { label, back, ids }, for stepping through it
+    found: {},                             // the finder's description matches, by query
     draft: { resume: { text: '', file: null, error: '' }, project: { text: '', file: null, error: '' } },
     chooseKind: 'resume'
   };
@@ -163,14 +202,24 @@
     // A hosted server holds everyone's pasted projects; show only the ones this browser added.
     const mine = {}; S.mine.forEach(m => { mine[m.id] = m; });
     S.projects = rows.filter(p => !p.yours || mine[p.id]);
-    S.byId = {};
+    S.byId = {}; S.grants = {}; S.gradedIds = {}; S._grantTotal = null;
+    ((S.overview && S.overview.graded) || []).forEach(g => { S.gradedIds[g.id] = true; });
     S.projects.forEach(p => {
       if (p.yours && headLine(p.id)) p.title = headLine(p.id);
       S.byId[p.id] = p;
       p._t = norm(p.title);
-      p._h = norm([p.title, p.dept, p.agency, INST[p.agency] || '', p.id].join(' '));
+      p._k = sortKey(p.title);
+      p._h = norm([p.title, p.dept, p.agency, INST[p.agency] || '', p.id, p.year].join(' '));
+      if (!p.yours) (S.grants[grantKey(p.id)] = S.grants[grantKey(p.id)] || []).push(p);
     });
+    Object.keys(S.grants).forEach(k => S.grants[k].sort(byYear));
+    // A few titles belong to two NIH awards (a phase or mechanism change, UG3 then UH3); those rows carry the award number.
+    const byTitle = {}; S.sharedTitle = {};
+    Object.keys(S.grants).forEach(k => { const t = S.grants[k][0]._t; byTitle[t] = (byTitle[t] || 0) + 1; if (byTitle[t] > 1) S.sharedTitle[t] = true; });
   }
+  // Every listing of the grant a listing belongs to, by fiscal year.
+  const twins = id => S.grants[grantKey(id)] || (S.byId[id] ? [S.byId[id]] : []);
+  const awardNo = p => S.sharedTitle && S.sharedTitle[p._t] ? grantKey(p.id) : '';
   function checkMine() {
     const ids = S.mine.map(m => m.id);
     if (!ids.length) { S.held = {}; return Promise.resolve(false); }
@@ -196,8 +245,33 @@
     }, () => null);
   }
   function pushRecent(id) {
-    S.recent = [id].concat(S.recent.filter(x => x !== id)).slice(0, 8);
+    // One entry per grant: opening another fiscal year of it replaces the first.
+    S.recent = [id].concat(S.recent.filter(x => grantKey(x) !== grantKey(id))).slice(0, 8);
     store('rm.recent', S.recent);
+  }
+  // Your resume's places, each grant counted once at its better year.
+  function grantCounts(ranks) {
+    const c = { first: 0, top5: 0, top20: 0, top100: 0, listed: 0, best: null, rows: [] };
+    Object.keys(S.grants).forEach(k => {
+      const b = bestOf(S.grants[k], ranks); if (!b) return;
+      c.listed++; c.rows.push(b);
+      if (b.rank === 1) c.first++;
+      if (b.rank <= 5) c.top5++;
+      if (b.rank <= 20) c.top20++;
+      if (b.rank <= 100) c.top100++;
+      if (!c.best || b.rank < c.best.rank) c.best = b;
+    });
+    return c;
+  }
+  // Grants by where the resume ranks; ties go strongest score first (scores come with its best 50).
+  function byPlace(rows, fit) {
+    const score = {}; ((fit && fit.results) || []).forEach(p => { score[p.id] = p.score; });
+    return rows.slice().sort((a, b) => a.rank - b.rank || (score[b.id] || 0) - (score[a.id] || 0) || (S.byId[a.id].title > S.byId[b.id].title ? 1 : -1));
+  }
+  // "First in 4 projects, top 5 in 33 and top 20 in 120", or the best place when there is no top five.
+  function placesLine(c) {
+    if (!c.top5) return 'Its best place is ' + ord(c.best.rank) + (c.top20 ? '; top 20 in ' + many(c.top20, 'project') : '');
+    return (c.first ? 'First in ' + many(c.first, 'project') + ', top 5 in ' + fmt(c.top5) : 'Top 5 in ' + many(c.top5, 'project')) + ' and top 20 in ' + fmt(c.top20);
   }
 
   /* ---------- the rail: what is yours, recent projects, the way in ---------- */
@@ -205,34 +279,33 @@
     const v = route.view, o = S.overview;
     const resumes = mineOf('resume'), projects = mineOf('project'), act = activeId();
     const item = m => {
-      const lost = S.held && !S.held[m.id], resume = m.kind === 'resume';
+      const lost = S.held && !S.held[m.id], resume = m.kind === 'resume', on = resume && m.id === act;
       const here = (resume && v === 'placed' && route.id === m.id) || (!resume && v === 'project' && route.id === m.id);
       const title = resume ? m.name : (S.byId[m.id] ? S.byId[m.id].title : m.name);
-      let sub;
-      if (lost) sub = 'Gone after a server restart';
-      else if (resume) sub = m.id === act ? (S.fit && S.fit.counts && S.fit.key === fitKey(m.id) ? 'Top 5 in ' + many(S.fit.counts.top5, 'project') : 'Shown in project lists') : resumeLabel(m) || 'Resume';
-      else sub = S.byId[m.id] && !S.byId[m.id].computational ? 'Stopped at the project gate' : 'Your project';
-      const mark = '<span class="yi__mark' + (resume && m.id === act ? ' yi__mark--on' : '') + '">' + icon(resume ? 'user' : 'doc') + '</span>';
+      // One line that stays put: what the resume states, or what kind of thing it is.
+      const sub = lost ? 'Gone after a server restart' : resume ? (resumeLabel(m) || 'Resume') : S.byId[m.id] && !S.byId[m.id].computational ? 'Project, stopped at the gate' : 'Your project';
+      const mark = '<span class="yi__mark' + (on ? ' yi__mark--on' : '') + '"' + (on ? ' title="Shown in every project’s list"' : '') + '>' + icon(resume ? 'user' : 'doc') + '</span>';
       return lost ? '<div class="yi yi--lost">' + mark + '<span class="yi__body"><b>' + esc(title) + '</b><small>' + sub + '</small></span></div>'
-        : '<a class="yi" href="' + (resume ? '#/r/' + enc(m.id) : href(m.id)) + '"' + (here ? ' aria-current="page"' : '') + '>' + mark + '<span class="yi__body"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span></a>';
+        : '<a class="yi' + (on ? ' yi--on' : '') + '" href="' + (resume ? '#/r/' + enc(m.id) : href(m.id)) + '"' + (here ? ' aria-current="page"' : '') + '>' + mark + '<span class="yi__body"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span></a>';
     };
     const recent = S.recent.filter(id => S.byId[id] && !S.byId[id].yours).slice(0, 5);
     const n = keptCount();
     const link = (to, label, here, extra) => '<a class="rl-link" href="' + to + '"' + (here ? ' aria-current="page"' : '') + '>' + label + (extra || '') + '</a>';
+    // A recent project with more than one fiscal year says which one was open.
+    const recentLabel = id => esc(S.byId[id].title) + (twins(id).length > 1 ? '<small>' + esc(yearLabel(S.byId[id])) + '</small>' : '');
     $('rail').innerHTML =
       '<a class="brand" href="#/"><span class="brand__mark" aria-hidden="true"><i></i><i></i></span>Resume Matcher</a>' +
-      '<button type="button" class="find" data-jump><span class="find__l">' + icon('search') + 'Find a project</span><kbd>/</kbd></button>' +
+      '<button type="button" class="find" data-jump title="Find a project (press /)"><span class="find__l">' + icon('search') + 'Find a project</span></button>' +
       '<a class="addb" href="#/add/' + (resumes.length ? 'project' : 'resume') + '" data-drop-kind="resume">' + icon('upload') + '<span>Add a resume or project</span></a>' +
+      '<nav class="rnav" aria-label="Pages">' +
+        link('#/', 'Yours', v === 'home' && S.mine.length, S.mine.length ? '<span class="count">' + S.mine.length + '</span>' : '').replace('rl-link"', 'rl-link rl-link--yours"') +
+        link('#/projects', 'All projects', v === 'browse') +
+        link('#/shortlist', 'Shortlist', v === 'short', n ? '<span class="count" id="badge">' + n + '</span>' : '') +
+        link('#/how', 'How it ranks', v === 'how') + '</nav>' +
       '<nav class="rgroup" aria-label="Yours"><h2 class="rgroup__h"><a href="#/"' + (v === 'home' && S.mine.length ? ' aria-current="page"' : '') + '>Yours</a></h2>' +
         (S.mine.length ? resumes.concat(projects).map(item).join('') : '<p class="rgroup__none">Nothing added yet</p>') + '</nav>' +
-      (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && route.id === id ? ' aria-current="page"' : '') + '>' + esc(S.byId[id].title) + '</a>').join('') + '</nav>' : '') +
-      '<nav class="rfoot" aria-label="More">' +
-        link('#/', icon('user') + 'Yours', v === 'home', S.mine.length ? '<span class="count count--ink">' + S.mine.length + '</span>' : '').replace('rl-link"', 'rl-link rl-link--yours"') +
-        link('#/projects', icon('list') + 'All projects', v === 'browse') +
-        link('#/shortlist', icon('kept') + 'Shortlist', v === 'short', n ? '<span class="count" id="badge">' + n + '</span>' : '') +
-        link('#/how', icon('book') + 'How it ranks', v === 'how') +
-        (o && o.hosted ? '<p class="rfoot__note">Private course demo. Resume text is scrubbed, not anonymous: do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form>' : '') +
-      '</nav>';
+      (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && grantKey(route.id || '') === grantKey(id) ? ' aria-current="page"' : '') + '>' + recentLabel(id) + '</a>').join('') + '</nav>' : '') +
+      (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Private course demo. Resume text is scrubbed, not anonymous: do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
   }
   function drawBanner() {
     const gone = lostItems();
@@ -272,58 +345,74 @@
   /* ---------- home: bring something, or what you have brought ---------- */
   function drawHome() {
     if (S.mine.length) { drawDesk(); return; }
-    const o = S.overview, by = S.byId;
+    const o = S.overview, by = S.byId, n = grantTotal();
     const graded = (o.graded || []).filter(g => by[g.id]);
-    const card = (kind, title, say) => '<section class="drop" data-drop-kind="' + kind + '"><span class="drop__icon">' + icon(kind === 'resume' ? 'user' : 'doc') + '</span>' +
-      '<h2>' + title + '</h2><p>' + say + '</p><div class="drop__acts"><button type="button" class="btn btn--ink" data-choose="' + kind + '">' + icon('upload') + 'Choose a file</button><a class="btn" href="#/add/' + kind + '">Paste text</a></div>' +
-      '<p class="drop__fine">A .pdf, .docx or .txt file, or drop one here</p></section>';
     P().innerHTML = '<div class="home">' +
-      '<header class="home__head"><h1>Start with a resume or a project</h1>' +
-      '<p>Resume Matcher ranks ' + fmt(o.resumes) + ' resumes against ' + fmt(o.computational) + ' Pitt NIH research projects in five steps, and shows why each one ranked where it did. Add your own to see where it lands.</p></header>' +
-      '<div class="bring">' +
-        card('resume', 'A resume', 'See where it would rank in each of the ' + fmt(o.computational) + ' project lists, and why.') +
-        card('project', 'A project description', 'See which of the ' + fmt(o.pools.allow_unknown) + ' eligible resumes fit it best.') +
-      '</div>' +
-      '<section class="home__more"><h2>Or open one of Pitt’s projects</h2>' +
-        '<button type="button" class="find find--wide" data-jump><span class="find__l">' + icon('search') + 'Find a project by title, number, department or institute</span><kbd>/</kbd></button>' +
-        (graded.length ? '<div class="starts"><span class="starts__h">Graded by hand</span>' + graded.map(g => '<a class="start" href="' + href(g.id) + '"><b>' + esc(by[g.id].title) + '</b><small>' + esc(instLabel(by[g.id].agency)) + '</small></a>').join('') + '</div>' : '') +
-        '<a class="more" href="#/projects">Browse all ' + fmt(o.computational) + ' projects' + icon('arrow') + '</a>' +
+      '<header class="home__head"><h1>Where would your resume rank in Pitt’s research projects?</h1>' +
+      '<p>Add a resume to see its place in each of ' + fmt(n) + ' computational NIH projects at Pitt, ranked against the ' + fmt(o.resumes) + ' resumes on file. Or add a project description to see which resumes fit it.</p></header>' +
+      '<section class="bring" data-drop-kind="resume" aria-label="Add your own">' +
+        '<div class="bring__acts"><button type="button" class="btn btn--ink btn--lg" data-choose="resume">' + icon('upload') + 'Choose a resume</button>' +
+          '<button type="button" class="btn btn--lg" data-choose="project">Choose a project description</button>' +
+          '<a class="link" href="#/add/resume">or paste text</a></div>' +
+        '<p class="bring__fine">' + fileKinds() + ', or drop the file anywhere on this page. It is read on this server, never sent elsewhere, and you can remove it.</p>' +
+      '</section>' +
+      '<section class="home__more"><h2>Or look around first</h2>' +
+        '<p class="home__say">Every project already has its resumes ranked, so nothing needs adding to see how it works. People graded the top resumes by hand for these three, so you can check the ranking against them:</p>' +
+        (graded.length ? '<ul class="starts">' + graded.map(g => { const p = by[g.id]; return '<li><a class="start" href="' + href(g.id) + '"><b>' + esc(p.title) + '</b><small>' + esc([instLabel(p.agency), 'fiscal ' + p.year, twins(p.id).length > 1 ? 'also listed for ' + twins(p.id).filter(x => x.id !== p.id).map(yearLabel).join(', ') : ''].filter(Boolean).join(' · ')) + '</small></a></li>'; }).join('') + '</ul>' : '') +
+        '<p class="home__links"><a class="more" href="#/projects">Browse all ' + fmt(n) + ' projects' + icon('arrow') + '</a><span>or press <kbd>/</kbd> to search them by title, topic or grant number</span></p>' +
       '</section></div>';
+  }
+  // The kinds of file this server reads.
+  const fileKinds = () => S.overview && S.overview.pdf ? 'A .pdf, .docx or .txt file' : 'A .docx or .txt file';
+  // How many computational projects there are, each grant once however many fiscal years NIH lists it for.
+  function grantTotal() {
+    if (S._grantTotal == null) S._grantTotal = Object.keys(S.grants).filter(k => S.grants[k].some(p => p.computational)).length;
+    return S._grantTotal;
   }
   function drawDesk() {
     const resumes = mineOf('resume'), projects = mineOf('project'), act = activeId();
     const fit = S.fit && act && S.fit.key === fitKey(act) ? S.fit : null;
     const lostNote = '<p class="mi__lost">Gone after a server restart</p>';
+    const counted = fit && fit.counts && fit.ranks ? grantCounts(fit.ranks) : null;
     const rrow = m => {
       const held = isHeld(m.id), on = m.id === act, label = resumeLabel(m);
-      const best = on && fit && fit.results ? fit.results.slice(0, 3) : [];
-      return '<li class="mi' + (held ? '' : ' mi--lost') + '"><span class="mi__mark' + (on ? ' mi__mark--on' : '') + '">' + icon('user') + '</span><div class="mi__body">' +
+      return '<li class="mi' + (held ? '' : ' mi--lost') + (on ? ' mi--on' : '') + '"><div class="mi__body">' +
         '<div class="mi__top">' + (held ? '<a class="mi__name" href="#/r/' + enc(m.id) + '">' + esc(m.name) + '</a>' : '<span class="mi__name">' + esc(m.name) + '</span>') +
-          '<span class="mi__acts">' + (held ? (on ? (resumes.length > 1 ? '<span class="mi__state">' + icon('check') + 'Shown in project lists</span>' : '') : '<button type="button" class="btn btn--sm" data-activate="' + esc(m.id) + '">Show in project lists</button>') : (m.text ? '<button type="button" class="btn btn--sm" data-readd="' + esc(m.id) + '">' + icon('redo') + 'Add again</button>' : '')) +
-          '<button type="button" class="btn btn--sm btn--quiet" data-remove="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">' + icon('trash') + 'Remove</button></span></div>' +
+          '<span class="mi__acts">' + (held ? (on ? '<span class="mi__state">Shown in every project’s list</span>' : '<button type="button" class="btn btn--sm" data-activate="' + esc(m.id) + '">Show it in project lists</button>') : (m.text ? '<button type="button" class="btn btn--sm" data-readd="' + esc(m.id) + '">' + icon('redo') + 'Add again</button>' : '')) +
+          '<button type="button" class="btn btn--sm btn--quiet" data-remove="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">Remove</button></span></div>' +
         (held ? '<p class="mi__sub">' + esc(label) + ' · ' + many(S.held[m.id].words, 'word') + '</p>' : lostNote) +
-        (on && fit && fit.counts ? '<p class="mi__fit">In the top 5 for <b>' + many(fit.counts.top5, 'project') + '</b>' + (fit.counts.first ? ', first for <b>' + fmt(fit.counts.first) + '</b>' : '') + '. Ranks best in:</p><ol class="mi__best">' +
-          best.map(p => '<li><a href="' + href(p.id, m.id) + '"><span class="mi__rank">' + ord(p.rank) + '</span><span>' + esc(p.title) + '</span></a></li>').join('') + '</ol><a class="more" href="#/r/' + enc(m.id) + '">See its place in every list' + icon('arrow') + '</a>'
+        (on && counted && counted.best ? '<p class="mi__fit">' + placesLine(counted) + ', of ' + fmt(counted.listed) + ' projects. <a class="link" href="#/r/' + enc(m.id) + '">See its place in every list</a></p>'
           : on && held && fit && !fit.counts ? '<p class="mi__fit">Not ranked for any project: ' + esc(gateSays(fit.reading.reasons[fit.mode]).toLowerCase()) + '</p>' : '') +
         '</div></li>';
     };
     const prow = m => {
       const held = isHeld(m.id), p = S.byId[m.id];
-      return '<li class="mi' + (held ? '' : ' mi--lost') + '"><span class="mi__mark">' + icon('doc') + '</span><div class="mi__body">' +
+      return '<li class="mi' + (held ? '' : ' mi--lost') + '"><div class="mi__body">' +
         '<div class="mi__top">' + (held && p ? '<a class="mi__name" href="' + href(m.id) + '">' + esc(p.title) + '</a>' : '<span class="mi__name">' + esc(m.name) + '</span>') +
           '<span class="mi__acts">' + (!held && m.text ? '<button type="button" class="btn btn--sm" data-readd="' + esc(m.id) + '">' + icon('redo') + 'Add again</button>' : '') +
-          '<button type="button" class="btn btn--sm btn--quiet" data-remove="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">' + icon('trash') + 'Remove</button></span></div>' +
+          '<button type="button" class="btn btn--sm btn--quiet" data-remove="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">Remove</button></span></div>' +
         (held && p ? '<p class="mi__sub">' + esc(m.source || m.name) + ' · ' + (p.computational ? 'names ' + andList((p.signals || []).map(k => AREAS[k].toLowerCase())) : 'stopped at the project gate, nothing ranked') + '</p>' : lostNote) +
         '</div></li>';
     };
-    const recent = S.recent.filter(id => S.byId[id] && !S.byId[id].yours).slice(0, 6);
-    P().innerHTML = '<div class="desk">' +
-      '<header class="desk__head"><h1>Yours</h1><div class="desk__add"><button type="button" class="btn btn--ink" data-choose="resume">' + icon('upload') + 'Add a resume</button><button type="button" class="btn" data-choose="project">' + icon('upload') + 'Add a project</button><a class="btn btn--quiet" href="#/add/resume">Paste text</a></div></header>' +
-      '<section class="dsec"><h2>Resumes</h2>' + (resumes.length ? '<ul class="mlist">' + resumes.slice().reverse().map(rrow).join('') + '</ul>' : '<p class="dsec__none">None yet. <a class="link" href="#/add/resume">Add a resume</a> to see where it would rank in every project’s list.</p>') + '</section>' +
-      '<section class="dsec"><h2>Projects</h2>' + (projects.length ? '<ul class="mlist">' + projects.slice().reverse().map(prow).join('') + '</ul>' : '<p class="dsec__none">None yet. <a class="link" href="#/add/project">Add a project description</a> to rank the resumes for it.</p>') + '</section>' +
-      (recent.length ? '<section class="dsec"><h2>Recent projects</h2><ul class="rlist">' + recent.map(id => { const p = S.byId[id], r = fit && fit.ranks ? fit.ranks[id] : null; return '<li><a href="' + href(id) + '"><span>' + esc(p.title) + '</span><small>' + esc(instLabel(p.agency)) + '</small>' + (r ? yrTag(r) : '') + '</a></li>'; }).join('') + '</ul></section>' : '') +
-      '</div>';
+    // Beside the lists: where the resume shown in project lists ranks best, one row per project.
+    const am = act ? findMine(act) : null;
+    const best = counted ? byPlace(counted.rows, fit).slice(0, 8) : [];
+    const side = am && best.length ? '<aside class="dside"><h2>Where ' + esc(am.name) + ' ranks best</h2><ol class="glist">' + best.map(b => grantRow(b, act)).join('') + '</ol>' +
+        '<a class="more" href="#/projects" data-sort-rank>All projects by its rank' + icon('arrow') + '</a></aside>'
+      : am && !fit ? '<aside class="dside"><h2>Where ' + esc(am.name) + ' ranks best</h2><i class="sk"></i><i class="sk"></i><i class="sk" style="width:60%"></i></aside>' : '';
+    P().innerHTML = '<div class="desk' + (side ? ' desk--two' : '') + '">' +
+      '<header class="desk__head"><h1>Yours</h1><div class="desk__add"><button type="button" class="btn btn--ink" data-choose="resume">' + icon('upload') + 'Add a resume</button><button type="button" class="btn" data-choose="project">Add a project</button><a class="link" href="#/add/resume">or paste text</a></div></header>' +
+      '<div class="desk__main"><section class="dsec"><h2>Resumes</h2>' + (resumes.length ? '<ul class="mlist">' + resumes.slice().reverse().map(rrow).join('') + '</ul>' : '<p class="dsec__none">None yet. <a class="link" href="#/add/resume">Add a resume</a> to see where it would rank in every project’s list.</p>') + '</section>' +
+      '<section class="dsec"><h2>Projects</h2>' + (projects.length ? '<ul class="mlist">' + projects.slice().reverse().map(prow).join('') + '</ul>' : '<p class="dsec__none">None yet. <a class="link" href="#/add/project">Add a project description</a> to rank the resumes for it.</p>') + '</section></div>' +
+      side + '</div>';
     if (act && !fit) ensureFit().then(f => { if (f && route.view === 'home') drawDesk(); });
+  }
+  // One project in a list of your places: its best rank for your resume, and every fiscal year it is listed for.
+  function grantRow(b, rid) {
+    const p = S.byId[b.id], all = twins(b.id), ranks = S.fit && S.fit.ranks ? S.fit.ranks : {};
+    const years = all.length > 1 ? all.map(x => yearLabel(x) + (ranks[x.id] ? ' ' + ord(ranks[x.id]) : '')).join(' · ') : 'fiscal ' + p.year;
+    return '<li><a class="grow" href="' + href(b.id, rid) + '"><span class="grow__rank' + (b.rank <= 5 ? ' grow__rank--top' : '') + '">' + ord(b.rank) + '</span>' +
+      '<span class="grow__body"><b>' + esc(p.title) + '</b><small>' + esc([instLabel(p.agency), years, awardNo(p)].filter(Boolean).join(' · ')) + '</small></span></a></li>';
   }
 
   /* ---------- adding a resume or a project ---------- */
@@ -348,10 +437,11 @@
   function drawFilebar() {
     const kind = route.kind, d = S.draft[kind], f = d.file;
     if (!$('filebar')) return;
-    $('filebar').innerHTML = f ? '<span class="filebar__f">' + icon('doc') + '<span><b>' + esc(f.name) + '</b><small>' + (f.reading ? 'Reading the file' : d.error ? 'Not read' : (f.kind === 'docx' ? 'Word document' : f.kind === 'pdf' ? 'PDF' : 'Text file') + ' · ' + many(f.words, 'word')) + '</small></span></span>' +
+    // The word count is given once, under "What gets read", where the gates count it.
+    $('filebar').innerHTML = f ? '<span class="filebar__f">' + icon('doc') + '<span><b>' + esc(f.name) + '</b><small>' + (f.reading ? 'Reading the file' : d.error ? 'Not read' : (f.kind === 'docx' ? 'Word document' : f.kind === 'pdf' ? 'PDF' : 'Text file') + ', its text below') + '</small></span></span>' +
         '<span class="filebar__acts"><button type="button" class="btn btn--sm" data-choose="' + kind + '">Choose another file</button><button type="button" class="btn btn--sm btn--quiet" data-unfile>Clear</button></span>' +
         (d.error ? '<p class="filebar__err" role="alert">' + esc(d.error) + '</p>' : '')
-      : '<button type="button" class="btn btn--ink" data-choose="' + kind + '">' + icon('upload') + 'Choose a file</button><span class="filebar__hint">.pdf, .docx or .txt, or drop it on this page</span>';
+      : '<button type="button" class="btn btn--ink" data-choose="' + kind + '">' + icon('upload') + 'Choose a file</button><span class="filebar__hint">' + fileKinds() + ', or drop it on this page</span>';
   }
   // What the ranking reads in the text, shown while it is written.
   let readTimer = 0, readSeq = 0;
@@ -373,23 +463,29 @@
       const pass = !empty && got.passes[mode], line = empty ? '' : degreeLine({ degrees: got.degrees, fields: got.fields, reason: got.reasons[mode] });
       rows = row('Degree gate', empty ? dash : pass ? '<b class="ok">' + icon('check') + 'Passes</b> ' + (got.degrees.length ? esc(line) + ', read in its ' + (got.scope === 'education_section' ? 'education section' : 'text') + '.' : 'No degree was found in it, so it is included.') : '<b class="stop">' + icon('x') + 'Left out</b> ' + gateSays(got.reasons[mode]), empty ? '' : pass ? '' : 'rd--stop') +
         row('<i class="sw sw--e"></i>Exact terms', empty ? dash : many(got.terms, 'known project term')) +
-        row('<i class="sw sw--m"></i>Meaning', empty ? dash : 'The whole text, compared with each project') +
         row('Length', empty ? dash : many(got.words, 'word') + (got.removed ? ', ' + many(got.removed, 'contact detail') + ' removed' : ''));
     } else {
-      rows = row('Project gate', empty ? dash : got.computational ? '<b class="ok">' + icon('check') + 'Passes</b> It will be ranked against ' + fmt(S.overview.pools[mode]) + ' resumes.' : '<b class="stop">' + icon('x') + 'Stopped</b> Name the methods, tools or data the work involves.', empty || got.computational ? '' : 'rd--stop') +
-        row('Kinds of work', empty || !got.signals.length ? dash : '<span class="kinds">' + got.signals.map(k => '<span class="kind" title="Found in: ' + esc((got.evidence[k] || []).join(', ')) + '">' + icon(k) + AREAS[k] + '</span>').join('') + '</span>') +
+      // Your resume, when one is shown in project lists and passes, is ranked for this project too.
+      const act = activeId(), mineIn = act && S.held[act] && S.held[act].passes[mode], pool = S.overview.pools[mode];
+      rows = row('Project gate', empty ? dash : got.computational ? '<b class="ok">' + icon('check') + 'Passes</b> ' + (mineIn ? 'It will rank ' + fmt(pool + 1) + ' resumes: the ' + fmt(pool) + ' on file that pass the degree gate, and yours.' : 'It will rank the ' + fmt(pool) + ' resumes on file that pass the degree gate.') : '<b class="stop">' + icon('x') + 'Stopped</b> Name the methods, tools or data the work involves.', empty || got.computational ? '' : 'rd--stop') +
+        row('Kinds of work', empty || !got.signals.length ? dash : got.signals.map(k => '<span title="Found in: ' + esc((got.evidence[k] || []).join(', ')) + '">' + AREAS[k] + '</span>').join('<span class="sep">·</span>')) +
         row('<i class="sw sw--e"></i>Exact terms', empty ? dash : got.terms.length ? '<button type="button" class="link" data-more="more-read">' + many(got.terms.length, 'known term') + '</button><span id="more-read" class="chips" hidden>' + got.terms.map(t => '<span class="chip' + (got.usable.indexOf(t) < 0 ? ' chip--miss" title="In no resume' : '') + '">' + esc(t) + '</span>').join('') + '</span>' : 'None. It would be ranked on meaning alone.');
     }
     const blocked = !empty && (res ? !got.passes[mode] : !got.computational);
     $('a-read').innerHTML = '<h2>What gets read</h2><dl class="rds">' + rows + '</dl>' +
       '<div class="add__go"><button type="button" class="btn btn--ink btn--lg" id="a-go"' + (empty ? ' disabled' : '') + '>' + (res ? 'Add and place it' : 'Add and rank resumes') + '</button>' +
       '<p class="add__fine">' + (blocked ? (res ? 'It can still be added; it will not be ranked for any project at this setting.' : 'It can still be added; nothing will be ranked for it.') + ' ' : '') +
-        (res ? 'Emails, phone numbers and street addresses are removed before it is read; names are not. ' : '') + 'It is held until the server restarts, and you can remove it.</p><div id="a-fail"></div></div>';
+        (res ? 'Emails, phone numbers and street addresses are removed before it is read; names are not. ' : '') + 'The server holds it until it restarts. This browser keeps a copy of the text so it can be added again after a restart; Remove deletes both.</p><div id="a-fail"></div></div>';
+  }
+  // A pasted item is named by its first line when that reads as a name or title.
+  function firstLine(text, kind) {
+    const line = (text.split('\n').map(l => l.trim()).filter(Boolean)[0] || '').replace(/\s+/g, ' ');
+    return line.length >= 4 && line.length <= 60 && !/[.!?;,]$/.test(line) ? line : kind === 'resume' ? 'Pasted resume' : 'Pasted project';
   }
   function addItem() {
     const kind = route.kind, text = $('a-text').value, button = $('a-go'), d = S.draft[kind];
     const egText = (kind === 'resume' ? RESUMES : EXAMPLES).filter(e => e[2] === text)[0];
-    const name = d.file && !d.error && !d.file.reading ? d.file.name : egText ? egText[0] + (kind === 'resume' ? ' (example)' : '') : kind === 'resume' ? 'Pasted resume' : 'Pasted project';
+    const name = d.file && !d.error && !d.file.reading ? d.file.name : egText ? egText[0] + (kind === 'resume' ? ' (example)' : '') : firstLine(text, kind);
     button.setAttribute('data-busy', ''); button.disabled = true; button.textContent = 'Adding';
     const done = (id, extra) => {
       S.mine = S.mine.filter(m => m.id !== id).concat([Object.assign({ id: id, kind: kind, name: name, text: text.length <= KEEP_TEXT ? text : '', added: Date.now() }, extra || {})]);
@@ -425,16 +521,39 @@
   }
   function removeItem(id) {
     const m = findMine(id); if (!m) return Promise.resolve();
+    const wasActive = S.active === id;
     const gone = () => {
       S.mine = S.mine.filter(x => x.id !== id); saveMine();
+      S.removed = [id].concat(S.removed.filter(x => x !== id)).slice(0, 40); store('rm.removed', S.removed);
       if (S.active === id) { const next = mineOf('resume').filter(x => isHeld(x.id)).pop(); S.active = next ? next.id : null; store('rm.active', S.active); S.fit = null; }
       if (S.held) delete S.held[id];
+      if (m.text) toast('Removed “' + esc(m.name) + '”.', 'Undo', () => undoRemove(m, wasActive));
     };
     return api(m.kind === 'resume' ? 'resume-remove' : 'match-remove', { id: id }).catch(() => {}).then(() => { gone(); return api('projects'); }).then(rows => setProjects(rows), () => {}).then(() => {
       if ((route.view === 'placed' || route.view === 'project') && route.id === id) location.hash = '#/';
       else if (route.view === 'project' && W && W.extra === id) { W = null; route = { view: null }; render(); }
       else { drawRail(); drawBanner(); if (route.view === 'home') drawHome(); }
     });
+  }
+  // A short note at the foot of the page, with one action; it goes after a few seconds.
+  let toastTimer = 0, toastDo = null;
+  function toast(html, action, fn) {
+    const el = $('toast'); clearTimeout(toastTimer); toastDo = fn || null;
+    el.innerHTML = '<p>' + html + '</p>' + (action ? '<button type="button" class="btn btn--sm" data-toast>' + action + '</button>' : '');
+    el.hidden = false;
+    toastTimer = setTimeout(() => { el.hidden = true; toastDo = null; }, 9000);
+  }
+  // Removing is undone by adding the same text again; the server numbers a text by its content, so the address comes back too.
+  function undoRemove(m, wasActive) {
+    return api(m.kind === 'resume' ? 'resume-add' : 'match', { text: m.text }).then(r => {
+      S.mine = S.mine.concat([Object.assign({}, m, { id: r.id })]); saveMine();
+      S.removed = S.removed.filter(x => x !== m.id); store('rm.removed', S.removed);
+      if (wasActive || (m.kind === 'resume' && !activeId())) { S.active = r.id; store('rm.active', r.id); S.fit = null; }
+      return checkMine().then(() => api('projects')).then(rows => {
+        setProjects(rows); toast('“' + esc(m.name) + '” is back.');
+        route = { view: null }; render(); ensureFit();
+      });
+    }).catch(e => toast('It could not be added again: ' + esc(e.message)));
   }
   function readd(ids) {
     const items = S.mine.filter(m => ids.indexOf(m.id) >= 0 && m.text);
@@ -459,15 +578,33 @@
   }
   function drawPlacedHead() {
     const f = lastFit, id = route.id, m = findMine(id), act = activeId() === id, g = f.reading;
-    const several = mineOf('resume').length > 1;
-    $('plh').innerHTML = '<div class="plh__main"><h1>' + esc(m ? m.name : 'Your resume') + '</h1>' +
+    $('plh').innerHTML = '<div class="plh__main"><h1 id="pl-name">' + esc(m ? m.name : 'Your resume') + '</h1>' + (m ? '<button type="button" class="link plh__rename" data-rename="' + esc(id) + '">Rename</button>' : '') +
       '<p class="meta">' + esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reasons[f.mode] })) + ' · ' + many(g.words, 'word') + (g.removed ? ' · ' + many(g.removed, 'contact detail') + ' removed' : '') + '</p></div>' +
-      '<div class="plh__acts">' + (act ? (several ? '<span class="mi__state">' + icon('check') + 'Shown in project lists</span>' : '') : '<button type="button" class="btn" data-activate="' + esc(id) + '">Show it in project lists</button>') +
-      (m ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(id) + '">' + icon('trash') + 'Remove</button>' : '') + '</div>';
+      '<div class="plh__acts">' + (act ? '<span class="mi__state">Shown in every project’s list</span>' : '<button type="button" class="btn" data-activate="' + esc(id) + '">Show it in project lists</button>') +
+      (m ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(id) + '">Remove</button>' : '') + '</div>';
   }
-  function settingsHTML(cls) {
-    return '<div class="sets' + (cls ? ' ' + cls : '') + '"><span class="sets__item"><span class="sets__l">Resumes with no degree stated</span>' + seg('mode', [['allow_unknown', 'Include'], ['strict', 'Leave out']], S.prefs.mode, 'Resumes with no degree stated') + '</span>' +
-      '<span class="sets__item"><span class="sets__l">Score mix, exact terms to meaning</span>' + seg('w', MIXES, S.prefs.w, 'Score mix: exact terms to meaning') + '</span></div>';
+  // The two settings, as the same menus the project page opens from its steps.
+  const caret = '<svg class="i st__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  function pop(name, label, options, value, foot) {
+    return '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden><p class="pop__h">' + label + '</p>' +
+      '<div class="pop__opts" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' + options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '"><span class="pop__dot" aria-hidden="true"></span><span class="pop__name">' + o[1] + '</span><span class="pop__fig">' + o[2] + '</span></button>').join('') + '</div>' +
+      (foot ? '<p class="pop__foot">' + foot + '</p>' : '') + '</div>';
+  }
+  const mixName = w => w === 1 ? 'Exact terms only' : w === 0 ? 'Meaning only' : pct(w) + ' exact, ' + pct(1 - w) + ' meaning';
+  // The degree setting's menu; a choice's count includes your resume when it passes at that setting.
+  function modePop(value, extraPasses) {
+    const pools = S.overview.pools, n = k => fmt(pools[k] + (extraPasses && extraPasses[k] ? 1 : 0)) + ' pass';
+    return pop('mode', 'Resumes that state no degree', [['allow_unknown', 'Include them', n('allow_unknown')], ['strict', 'Leave them out', n('strict')]], value,
+      'Resumes that state a degree outside computing are always left out.' + (extraPasses ? ' The counts include yours.' : ''));
+  }
+  function mixPop(value) {
+    const best = Math.max.apply(null, MIXES.map(m => SCORED[m[0]]));
+    return pop('w', 'Score mix, exact terms to meaning', MIXES.map(m => [m[0], mixName(m[0]), SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), value,
+      'Mean nDCG@5 over every project: how near the top each mix puts the resumes graded relevant.');
+  }
+  function settingsHTML(extraPasses) {
+    return '<div class="sets"><span class="sets__item"><span class="sets__l">Resumes with no degree stated</span><span class="sets__pop"><button type="button" class="st__btn" data-pop="mode" aria-expanded="false" aria-controls="pop-mode">' + (S.prefs.mode === 'strict' ? 'Left out' : 'Included') + caret + '</button>' + modePop(S.prefs.mode, extraPasses) + '</span></span>' +
+      '<span class="sets__item"><span class="sets__l">Score mix</span><span class="sets__pop"><button type="button" class="st__btn" data-pop="w" aria-expanded="false" aria-controls="pop-w">' + mixName(S.prefs.w) + caret + '</button>' + mixPop(S.prefs.w) + '</span></span></div>';
   }
   function loadPlaced() {
     const id = route.id;
@@ -476,34 +613,47 @@
       lastFit = f;
       if (id === activeId()) { S.fit = Object.assign(f, { key: fitKey(id) }); drawRail(); }
       drawPlacedHead();
-      $('pl-set').innerHTML = settingsHTML();
       const g = f.reading, c = f.counts, w = f.weight, pass = g.passes[f.mode];
+      $('pl-set').innerHTML = settingsHTML(g.passes);
       if (!pass) {
         $('pl-body').innerHTML = '<div class="note note--stop">' + icon('x') + '<div><b>It was not ranked for any project.</b> ' + gateSays(g.reasons[f.mode]) + ' Resumes like this are left out before anything is scored.</div>' +
           (f.mode === 'strict' && g.passes.allow_unknown ? '<button type="button" class="btn btn--sm" data-include>Include resumes with no degree stated</button>' : '') + '</div>' + readHTML(f);
         return;
       }
-      const top = S.prefs.ptop || 10, rows = f.results.slice(0, top);
+      // Each project once, at the fiscal year where it ranks better.
+      const top = S.prefs.ptop || 10, k = grantCounts(f.ranks), detail = {};
+      f.results.forEach(p => { detail[p.id] = p; });
+      const rows = byPlace(k.rows, f).slice(0, top);
+      S.list = { label: 'Where ' + ((findMine(id) || {}).name || 'your resume') + ' ranks best', back: '#/r/' + enc(id), ids: rows.map(b => grantKey(b.id)), hrefs: rows.map(b => href(b.id, id)) };
       $('pl-body').innerHTML =
         '<section class="tally" aria-label="Where it would rank">' +
-          '<div class="tally__n"><b>' + fmt(c.top5) + '</b><span>projects where it would be in the top 5</span></div>' +
-          '<div class="tally__n"><b>' + fmt(c.first) + '</b><span>where it would rank first</span></div>' +
-          '<div class="tally__n"><b>' + fmt(c.top20) + '</b><span>where it would be in the top 20</span></div>' +
-          '<p class="tally__of">Out of ' + fmt(c.listed) + ' project lists, each ranking it among the ' + fmt(c.pool - 1) + ' resumes on file that pass the degree gate. Open any project and it is in that list, marked as yours.</p>' +
-        '</section>' + skyHTML(f) +
-        '<section class="pls"><div class="pls__head"><h2>Where it ranks best</h2>' + seg('ptop', [[10, '10'], [20, '20'], [50, '50']], top, 'Projects shown') + '</div>' +
-        '<ol class="plist">' + rows.map(p => {
-          const sub = [instLabel(p.agency), deptOf(p.dept)].filter(Boolean).join(' · ');
-          return '<li><a class="prow" href="' + href(p.id, f.id) + '"><span class="prow__rank"><b>' + ord(p.rank) + '</b><small>of ' + fmt(c.pool) + '</small></span>' +
-            '<span class="prow__body"><b>' + esc(p.title) + '</b><small>' + esc(sub) + '</small><small class="prow__terms">' + (p.top_terms && p.top_terms.length ? 'Shares ' + many(p.found, 'of its terms', 'of its terms') + ', led by ' + esc(p.top_terms.join(', ')) : 'Shares none of its terms; placed on meaning') + '</small></span>' +
-            '<span class="prow__score">' + bar(w * p.exact, (1 - w) * p.meaning) + '<span class="num">' + p.score.toFixed(2) + '</span></span></a></li>';
+          '<p class="tally__say"><b>' + placesLine(k) + '</b>, of the ' + fmt(k.listed) + ' computational projects.</p>' +
+          '<p class="tally__of">In each project’s list it is one of ' + fmt(c.pool) + ' resumes: the ' + fmt(c.pool - 1) + ' on file that pass the degree gate, and yours. Open any project and it is there, marked as yours. A grant NIH lists for two fiscal years is counted once, at the year where it ranks better.</p>' +
+          bandsHTML(k) +
+        '</section>' +
+        '<section class="pls"><div class="pls__head"><h2>Where it ranks best <small>each rank out of ' + fmt(c.pool) + '</small></h2>' + seg('ptop', [[10, '10'], [20, '20'], [50, '50']], top, 'Projects shown') + '</div>' +
+        '<ol class="plist">' + rows.map(b => {
+          const p = S.byId[b.id], d = detail[b.id], all = twins(b.id);
+          const years = all.length > 1 ? all.map(x => yearLabel(x) + (f.ranks[x.id] ? ' ' + ord(f.ranks[x.id]) : '')).join(' · ') : 'fiscal ' + p.year;
+          const sub = [instLabel(p.agency), years, awardNo(p)].filter(Boolean).join(' · ');
+          return '<li><a class="prow" href="' + href(b.id, f.id) + '"><span class="prow__rank' + (b.rank <= 5 ? ' prow__rank--top' : '') + '">' + ord(b.rank) + '</span>' +
+            '<span class="prow__body"><b>' + esc(p.title) + '</b><small>' + esc(sub) + '</small>' + (d ? '<small class="prow__terms">' + (d.top_terms && d.top_terms.length ? 'Shares ' + many(d.found, 'of its terms', 'of its terms') + ', led by ' + esc(d.top_terms.join(', ')) : 'Shares none of its terms; placed on meaning') + '</small>' : '') + '</span>' +
+            '<span class="prow__score">' + (d ? bar(w * d.exact, (1 - w) * d.meaning) + '<span class="num">' + d.score.toFixed(2) + '</span>' : '') + '</span></a></li>';
         }).join('') + '</ol></section>' + readHTML(f);
     }).catch(e => {
       if (route.view !== 'placed' || route.id !== id) return;
-      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || 'Resume not found') + '</h1><p class="meta">The server no longer holds this resume; it was restarted since it was added.</p></div>' +
+      const removed = S.removed.indexOf(id) >= 0;
+      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || (removed ? 'Resume removed' : 'Resume not found')) + '</h1><p class="meta">' + (removed ? 'You removed this resume. <a class="link" href="#/">Back to yours</a>' : 'The server no longer holds this resume; it was restarted since it was added.') + '</p></div>' +
         (findMine(id) && findMine(id).text ? '<div class="plh__acts"><button type="button" class="btn btn--ink" data-readd="' + esc(id) + '">' + icon('redo') + 'Add it again</button></div>' : '') : failure(e, true);
       if (e.missing) checkMine().then(() => { drawRail(); drawBanner(); });
     });
+  }
+  // How many projects put it at each depth of the list, as one bar read left to right.
+  function bandsHTML(k) {
+    const n = k.listed || 1, bands = [[k.first, '1st', 'b1'], [k.top5 - k.first, '2nd to 5th', 'b2'], [k.top20 - k.top5, '6th to 20th', 'b3'], [k.top100 - k.top20, '21st to 100th', 'b4'], [k.listed - k.top100, 'Below 100th', 'b5']];
+    return '<figure class="bands"><div class="bands__bar" role="img" aria-label="' + esc(bands.map(b => b[1] + ': ' + b[0]).join(', ')) + '">' +
+      bands.map(b => b[0] ? '<i class="' + b[2] + '" style="flex-grow:' + b[0] + '"></i>' : '').join('') + '</div>' +
+      '<figcaption>' + bands.map(b => '<span class="bands__k"><i class="' + b[2] + '"></i>' + b[1] + ' <b class="num">' + fmt(b[0]) + '</b></span>').join('') + '</figcaption></figure>';
   }
   function readHTML(f) {
     const g = f.reading;
@@ -512,18 +662,6 @@
       '<li>' + many(g.terms, 'known project term') + ' in ' + many(g.words, 'word') + '.</li>' +
       '<li>' + (g.removed ? many(g.removed, 'contact detail') + ' removed before anything else.' : 'No email address, phone number or street address was found to remove.') + ' Names are not removed.</li></ul>' +
       '<p><button type="button" class="btn btn--sm" data-fittext="' + esc(f.id) + '">Show the text as it was read</button></p><div id="fit-text"></div></details>';
-  }
-  // Every project's list at once: its rank in each, best first, on a scale that stretches the top of the lists.
-  function skyHTML(f) {
-    const sky = f.sky || [], n = sky.length, c = f.counts; if (n < 2) return '';
-    const top = Math.log(c.pool), y = rank => (Math.log(rank) / top * 100).toFixed(1);
-    let path = 'M0 100'; sky.forEach((rank, i) => { path += 'L' + i + ' ' + y(rank) + 'L' + (i + 1) + ' ' + y(rank); }); path += 'L' + n + ' 100Z';
-    const line = (rank, label) => '<i class="sky__line" style="top:' + y(rank) + '%"><span>' + label + '</span></i>';
-    const inst = (f.institutes || []).filter(x => x.top20);
-    return '<figure class="sky"><div class="sky__plot" role="img" aria-label="Its rank in each of ' + fmt(n) + ' project lists, best first">' +
-      '<svg viewBox="0 0 ' + n + ' 100" preserveAspectRatio="none"><path d="' + path + '"/></svg>' + line(1, '1st') + line(5, 'top 5') + line(20, 'top 20') + line(100, 'top 100') + '</div>' +
-      '<figcaption><span>Its rank in each of the ' + fmt(n) + ' lists, from the best (left) to the worst.</span>' +
-      (inst.length ? '<span>Most top-20 places: ' + inst.slice(0, 4).map(x => '<b>' + esc(INST[x.agency] || x.agency) + '</b> ' + x.top20 + ' of ' + x.lists).join(', ') + '.</span>' : '') + '</figcaption></figure>';
   }
   function showFitText(button) {
     const id = button.dataset.fittext; button.disabled = true;
@@ -539,11 +677,12 @@
     // Your resume is ranked in every list as one more member of the pool: the one you opened, else the active one.
     W = { id: id, extra: /^r-/.test(route.rid || '') ? route.rid : activeId(), tab: 'evidence', pick: 0 };
     P().innerHTML = '<div class="proj" id="proj">' +
+      '<div class="pbar" id="pbar" aria-hidden="true" hidden></div>' +
       '<header class="ph" id="ph"><i class="sk sk--title"></i><i class="sk" style="width:40%"></i></header>' +
-      '<div class="strip" id="strip"></div><div id="you"></div>' +
+      '<div class="strip" id="strip"></div>' +
       '<div class="pgrid" id="pgrid"><section class="listcol" id="listcol" aria-label="Ranked resumes">' +
         '<div class="lh"><h2>Ranked resumes</h2>' + seg('top', [[5, '5'], [10, '10'], [20, '20']], S.prefs.top, 'Resumes shown') + '</div>' +
-        '<div id="grades"></div><ol class="rl" id="rl"></ol></section>' +
+        '<div id="you"></div><div id="grades"></div><ol class="rl" id="rl"></ol></section>' +
       '<section class="detail" id="detail" aria-live="polite"></section></div></div>';
     load();
     function load() {
@@ -560,7 +699,8 @@
         if (bad.length) {
           const e = bad[0];
           W.failed = true;
-          $('proj').innerHTML = '<div class="ph"><div class="ph__main">' + (e.missing ? '<h1 class="ph__title">Project not found</h1><p class="ph__meta">' + (/^m-/.test(id) ? 'It was added before the server restarted, and the server no longer holds it.' : 'There is no project with the number ' + esc(id) + '.') + ' <a class="link" href="#/">Back to the start</a></p>' : failure(e, true)) + '</div></div>';
+          const removed = S.removed.indexOf(id) >= 0;
+          $('proj').innerHTML = '<div class="ph"><div class="ph__main">' + (e.missing ? '<h1 class="ph__title">' + (removed ? 'Project removed' : 'Project not found') + '</h1><p class="ph__meta">' + (removed ? 'You removed this project description.' : /^m-/.test(id) ? 'It was added before the server restarted, and the server no longer holds it.' : 'There is no project with the number ' + esc(id) + '.') + ' <a class="link" href="#/">Back to the start</a></p>' : failure(e, true)) + '</div></div>';
           return;
         }
         W.subject = got[0].value; W.rank = got[1].value;
@@ -573,8 +713,45 @@
         pushRecent(id);
         drawHead(); drawStrip(); drawYou(); drawList(false); drawRail();
         showDetail(true);
+        watchHead();
       });
     }
+  }
+  // While a resume is read further down, a slim line at the top keeps the project's name in view.
+  let headWatch = null;
+  function watchHead() {
+    if (headWatch) headWatch.disconnect();
+    if (!window.IntersectionObserver || !$('ph')) return;
+    headWatch = new IntersectionObserver(seen => {
+      const bar = $('pbar'); if (!bar || !W || !W.subject) return;
+      bar.hidden = seen[0].isIntersecting;
+      $('proj').classList.toggle('proj--bar', !bar.hidden);
+    }, { root: $('main'), threshold: 0 });
+    headWatch.observe($('ph'));
+  }
+  function drawPbar() {
+    const s = W.subject, open = W.rid ? rows().filter(x => x.id === W.rid)[0] : null;
+    $('pbar').innerHTML = '<a href="' + href(W.id) + '"><b>' + esc(s.title) + '</b>' + (s.yours ? '' : '<span>' + esc(yearLabel(S.byId[W.id] || s)) + '</span>') + '</a>' +
+      (open ? '<span class="pbar__r">' + (open.yours ? 'Your resume' : 'Resume ' + esc(open.id)) + ', ' + ord(open.rank) + ' of ' + fmt(W.rank.counts.pool) + '</span>' : '');
+  }
+  // The listings of this project's grant, one per fiscal year: the open one, the graded one, and your rank in each.
+  function yearsHTML() {
+    const s = W.subject, all = twins(W.id);
+    if (s.yours || all.length < 2) return '';
+    const fit = S.fit && W.extra && W.extra === activeId() && S.fit.key === fitKey(W.extra) ? S.fit : null;
+    return '<div class="years" role="group" aria-label="Fiscal years this grant is listed for"><span class="years__l">Listed for</span>' + all.map(p => {
+      const r = fit && fit.ranks ? fit.ranks[p.id] : null, here = p.id === W.id;
+      return '<a class="years__y" href="' + href(p.id) + '"' + (here ? ' aria-current="page"' : '') + ' title="' + esc(p.id) + '"><b>' + esc(yearLabel(p)) + '</b>' +
+        (S.gradedIds[p.id] ? '<small>graded by hand</small>' : '') + (!p.computational ? '<small>stopped at the gate</small>' : r ? '<small class="years__you">yours ' + ord(r) + '</small>' : '') + '</a>';
+    }).join('') + '</div>';
+  }
+  // Where this project sits in the list it was opened from, with the one before and after.
+  function stepHTML() {
+    const L = S.list; if (!L || !S.listOn) return '';
+    const at = L.ids.indexOf(grantKey(W.id)); if (at < 0) return '';
+    const go = (i, label, cls) => i >= 0 && i < L.ids.length ? '<a class="step__a ' + cls + '" href="' + L.hrefs[i] + '">' + label + '</a>' : '<span class="step__a ' + cls + '" aria-disabled="true">' + label + '</span>';
+    return '<nav class="step" aria-label="' + esc(L.label) + '"><a class="step__back" href="' + L.back + '">' + esc(L.label) + '</a><span class="step__n">' + fmt(at + 1) + ' of ' + fmt(L.ids.length) + '</span>' +
+      go(at - 1, 'Previous', 'step__prev') + go(at + 1, 'Next', 'step__next') + '</nav>';
   }
   function rankRequest(include) {
     return api('rank?id=' + enc(W.id) + '&top=' + S.prefs.top + '&mode=' + S.prefs.mode + '&w=' + S.prefs.w +
@@ -583,11 +760,14 @@
   // Every resume the list holds: the ones shown, then any opened or yours that ranks below them.
   const rows = () => W.rank.results.concat(W.rank.also || [], W.rank.mine || []);
   function drawHead() {
-    const s = W.subject, m = findMine(s.id);
-    const meta = s.yours ? ['Your project', m ? 'from ' + esc(m.name) : ''] : [esc(instLabel(s.agency)), esc(deptOf(s.dept)), '<span class="pid">' + esc(s.id) + '</span>', s.graded ? 'Graded by hand' : ''];
-    $('ph').innerHTML = '<div class="ph__main"><h1 class="ph__title">' + (s.yours ? '<span class="youtag">Yours</span>' : '') + esc(s.title) + '</h1><p class="ph__meta">' + meta.filter(Boolean).join('<span class="sep">·</span>') + '</p></div>' +
-      '<div class="ph__acts">' + (s.yours ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">' + icon('trash') + 'Remove</button>' : '') +
-      (W.rank.computational ? '<a class="btn" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + '>' + icon('bars') + 'Compare the three rankers</a>' : '') + '</div>';
+    const s = W.subject, m = findMine(s.id), p = S.byId[s.id] || {}, several = twins(s.id).length > 1;
+    const meta = s.yours ? ['Your project', m ? 'from ' + esc(m.name) : ''] : [esc(instLabel(s.agency)), esc(deptOf(s.dept)), '<span class="pid">' + esc(s.id) + '</span>' + (several ? '' : ' · fiscal ' + esc(p.year || '')), !several && s.graded ? 'Graded by hand' : ''];
+    $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title">' + esc(s.title) + '</h1><p class="ph__meta">' + (s.yours ? '<span class="youtag">Yours</span>' : '') + meta.filter(Boolean).join('<span class="sep">·</span>') + '</p>' + yearsHTML() + '</div>' +
+      '<div class="ph__acts">' + (s.yours ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">Remove</button>' : '') +
+      (W.rank.computational ? '<a class="btn" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + '>Compare the three rankers</a>' : '') + '</div></div>';
+    drawPbar();
+    // Your rank in the grant's other years comes from the placement in every list, once it is in.
+    if (several && W.extra && W.extra === activeId() && !(S.fit && S.fit.key === fitKey(W.extra))) ensureFit().then(f => { if (f && W && W.subject === s) drawHead(); });
   }
   // The five steps on one line, each with the one number it produced; the two with a setting carry it.
   function drawStrip() {
@@ -595,57 +775,77 @@
     const step = (name, body, cls, tip) => '<li class="st' + (cls ? ' ' + cls : '') + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="st__n">' + name + '</span><span class="st__v">' + body + '</span></li>';
     $('pgrid').classList.toggle('pgrid--solo', !r.computational);
     if (!r.computational) {
-      $('strip').innerHTML = '<ol class="steps">' + step('Project gate', '<b class="stop">' + icon('x') + 'Stopped</b> It names no computational work, so the other four steps did not run.', 'st--stop') + '</ol>';
+      $('strip').innerHTML = '<p class="stopped">The project gate stopped it: the description names no computational work, so no resumes were ranked for it.' + (s.yours ? ' Say what the work involves (methods, tools, data) and add it again.' : '') + '</p>';
       return;
     }
-    const kinds = s.signals.map(k => AREAS[k]), pools = S.overview.pools;
-    // The two steps with a setting open it in place; each choice says what it does.
-    const pop = (name, label, options, value, foot) => '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden><p class="pop__h">' + label + '</p>' +
-      '<div class="pop__opts" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' + options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '"><span class="pop__dot" aria-hidden="true"></span><span class="pop__name">' + o[1] + '</span><span class="pop__fig">' + o[2] + '</span></button>').join('') + '</div>' +
-      (foot ? '<p class="pop__foot">' + foot + '</p>' : '') + '</div>';
-    const caret = '<svg class="i st__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    const kinds = s.signals.map(k => AREAS[k]), held = W.extra && S.held ? S.held[W.extra] : null;
     const mixNow = w === 1 ? 'Exact terms only' : w === 0 ? 'Meaning only' : '<i class="sw sw--e"></i>' + pct(w) + ' <i class="sw sw--m"></i>' + pct(1 - w);
-    const best = Math.max.apply(null, MIXES.map(m => SCORED[m[0]]));
+    // With your resume in the list, it is counted among the resumes on file and among those that pass.
+    const total = c.collection + (W.extra ? 1 : 0);
     $('strip').innerHTML = '<ol class="steps">' +
       step('Project gate', '<b>Passes</b><span>' + many(s.signals.length, 'kind', 'kinds') + '<span class="st__wide"> of work</span></span>', '', kinds.join(', ')) +
-      step('Degree gate', '<b>' + fmt(c.pool) + '</b><span><span class="st__wide">of ' + fmt(c.collection) + ' </span>pass</span><button type="button" class="st__btn" data-pop="mode" aria-expanded="false" aria-controls="pop-mode">' + (r.mode === 'strict' ? 'No degree stated: left out' : 'No degree stated: included') + caret + '</button>' +
-        pop('mode', 'Resumes that state no degree', [['allow_unknown', 'Include them', fmt(pools.allow_unknown) + ' pass'], ['strict', 'Leave them out', fmt(pools.strict) + ' pass']], r.mode, 'Resumes that state a degree outside computing are always left out.'), '') +
+      step('Degree gate', '<b>' + fmt(c.pool) + '</b><span><span class="st__wide">of ' + fmt(total) + ' </span>pass</span><button type="button" class="st__btn" data-pop="mode" aria-expanded="false" aria-controls="pop-mode">' + (r.mode === 'strict' ? 'No degree stated: left out' : 'No degree stated: included') + caret + '</button>' +
+        modePop(r.mode, held && held.passes), '', W.extra ? 'Counting yours' : '') +
       step('<i class="sw sw--e"></i>Exact terms', w === 0 ? 'Not used' : '<b>' + fmt(c.exact) + '</b> share a term', w === 0 ? 'st--off' : '', c.terms_in_resumes + ' of the project’s ' + c.terms + ' terms appear in some resume') +
-      step('<i class="sw sw--m"></i>Meaning', w === 1 ? 'Not used' : '<b>' + (r.best_cosine == null ? '–' : r.best_cosine.toFixed(2)) + '</b> closest', w === 1 ? 'st--off' : '', 'Cosine of the closest resume; every resume that passed is compared') +
-      step('Blend', '<button type="button" class="st__btn st__btn--mix" data-pop="w" aria-expanded="false" aria-controls="pop-w">' + mixNow + caret + '</button>' +
-        pop('w', 'Score mix, exact terms to meaning', MIXES.map(m => [m[0], m[0] === 1 ? 'Exact terms only' : m[0] === 0 ? 'Meaning only' : pct(m[0]) + ' exact, ' + pct(1 - m[0]) + ' meaning', SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), w,
-          'Mean nDCG@5 over all ' + fmt(S.overview.computational) + ' projects: how near the top each mix puts the resumes graded relevant.'), 'st--blend') +
+      step('<i class="sw sw--m"></i>Meaning', w === 1 ? 'Not used' : '<b>' + fmt(c.meaning) + '</b><span>compared<span class="st__wide">, top similarity ' + (r.best_cosine == null ? '–' : r.best_cosine.toFixed(2)) + '</span></span>', w === 1 ? 'st--off' : '', 'Every resume that passed is compared with the description as a whole. The closest has a cosine of ' + (r.best_cosine == null ? '–' : r.best_cosine.toFixed(2)) + ' (1 would mean the same direction).') +
+      step('Blend', '<button type="button" class="st__btn st__btn--mix" data-pop="w" aria-expanded="false" aria-controls="pop-w">' + mixNow + caret + '</button>' + mixPop(w), 'st--blend') +
       '</ol>';
-    const g = r.graded;
-    $('grades').innerHTML = g ? '<p class="grades"><span>Hand grades: nDCG@5 <b class="num">' + (g.ndcg5 == null ? '–' : g.ndcg5.toFixed(2)) + '</b>' + (g.ndcg5 == null ? ' (' + g.ungraded + ' of the top five ungraded)' : '') + '</span><span class="grades__key">' + gradeMark(3) + 'relevant ' + gradeMark(1) + 'partly ' + gradeMark(0) + 'not</span></p>' : '';
+    drawGrades();
+  }
+  // The hand grades' score for this list. With your resume in the top five it has no grade, so the
+  // score is given for the list without it.
+  function drawGrades() {
+    const r = W.rank, g = r.graded, el = $('grades'); if (!el) return;
+    if (!g) { el.innerHTML = ''; return; }
+    const key = '<span class="grades__key">' + gradeMark(3) + 'relevant ' + gradeMark(1) + 'partly ' + gradeMark(0) + 'not, as graded by hand</span>';
+    const line = say => { el.innerHTML = '<p class="grades"><span>' + say + '</span>' + key + '</p>'; };
+    if (g.ndcg5 != null) { line('nDCG@5 <b class="num">' + g.ndcg5.toFixed(2) + '</b> on the hand grades'); return; }
+    const mineTop = r.results.slice(0, 5).some(x => x.yours);
+    if (!mineTop) { line('No nDCG@5: ' + many(g.ungraded, 'resume') + ' in the top five ' + (g.ungraded === 1 ? 'has' : 'have') + ' no hand grade'); return; }
+    const want = W.id + '|' + r.mode + '|' + r.weight;
+    const fill = v => line(v == null ? 'No nDCG@5 for this list' : 'nDCG@5 <b class="num">' + v.toFixed(2) + '</b> on the hand grades, with yours left out (it has no grade)');
+    if (W.plain && W.plain.key === want) { fill(W.plain.v); return; }
+    line('nDCG@5 on the hand grades, with yours left out …');
+    api('rank?id=' + enc(W.id) + '&top=5&mode=' + r.mode + '&w=' + r.weight).then(plain => {
+      if (!W || W.id + '|' + W.rank.mode + '|' + W.rank.weight !== want) return;
+      W.plain = { key: want, v: plain.graded ? plain.graded.ndcg5 : null }; fill(W.plain.v);
+    }, () => fill(null));
   }
   // Your resume's place in this list, said once above it.
+  // Your resume's place in this list, said once in words above it, with a way to show another of yours.
   function drawYou() {
     const r = W.rank, el = $('you');
-    if (!W.extra || !r.computational) { el.innerHTML = ''; return; }
+    if (!r.computational) { el.innerHTML = ''; return; }
+    if (!W.extra) {
+      el.innerHTML = S.mine.some(m => m.kind === 'resume') ? '' : '<p class="you you--none"><a class="link" href="#/add/resume">Add a resume</a> to see where it would rank in this list.</p>';
+      return;
+    }
     const m = findMine(W.extra), name = m ? m.name : 'your resume', row = rows().filter(x => x.yours)[0];
-    const switcher = mineOf('resume').filter(x => isHeld(x.id)).length > 1 && W.extra === activeId() ? ' <a class="you__alt" href="#/">Choose another</a>' : '';
-    el.innerHTML = '<div class="you" role="note"><span class="you__tag">' + icon('user') + 'You</span>' +
-      (row ? '<p>Your resume <b>' + esc(name) + '</b> would rank <b>' + ord(row.rank) + ' of ' + fmt(r.counts.pool) + '</b> for this project.' + switcher + '</p><a class="you__go" href="' + href(W.id, row.id) + '">See why' + icon('arrow') + '</a>'
-        : '<p>Your resume <b>' + esc(name) + '</b> is not in this list. ' + gateSays(r.mine_out) + switcher + '</p>') + '</div>';
+    const mine = mineOf('resume').filter(x => isHeld(x.id));
+    const pick = mine.length > 1 ? '<label class="you__pick"><span>Show</span><select id="you-pick" aria-label="Which of your resumes to show in the list">' + mine.map(x => '<option value="' + esc(x.id) + '"' + (x.id === W.extra ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' : '';
+    el.innerHTML = '<div class="you" role="note"><p>' + (row
+      ? 'Your resume <b>' + esc(name) + '</b> is ranked here with the ' + fmt(r.counts.pool - 1) + ' resumes on file that pass: <a class="you__go" href="' + href(W.id, row.id) + '">it would be ' + ord(row.rank) + ' of ' + fmt(r.counts.pool) + '</a>.'
+      : 'Your resume <b>' + esc(name) + '</b> is not ranked here. ' + gateSays(r.mine_out)) + '</p>' + pick + '</div>';
   }
   function rowHTML(x) {
     const w = W.rank.weight, on = W.rid === x.id, m = x.yours ? findMine(x.id) : null;
     const t = W.trail; let trail = '';
     if (t && x.rank <= t.top && !x.yours) {
       const was = t.ranks[x.id];
-      if (was === undefined) trail = '<span class="was was--new">new to the top ' + t.top + '</span>';
-      else if (was !== x.rank) trail = '<span class="was was--' + (was > x.rank ? 'up' : 'down') + '">' + (was > x.rank ? '▲' : '▼') + ' was ' + ord(was) + '</span>';
+      if (was === undefined) trail = '<span class="was">new to the top ' + t.top + '</span>';
+      else if (was !== x.rank) trail = '<span class="was">' + (was > x.rank ? 'up from ' : 'down from ') + ord(was) + '</span>';
     }
-    const terms = x.top_terms && x.top_terms.length ? x.top_terms.map(tt => esc(tt.term)).join(' · ') : 'None of the project’s terms';
-    const who = x.yours ? 'Your resume' + (m ? '<span class="row__file">' + esc(m.name) + '</span>' : '') : esc(degreeLine({ degrees: x.degrees, fields: (x.fields || []).slice(0, 1), reason: x.reason }));
-    return '<li class="row' + (x.yours ? ' row--you' : '') + '" data-id="' + esc(x.id) + '"' + (on ? ' data-on' : '') + '>' +
-      '<a class="row__a" href="' + href(W.id, x.id) + '" aria-label="' + (x.yours ? 'Your resume' : 'Resume') + ' ranked ' + x.rank + '" title="' + esc(x.yours ? 'Your resume' : degreeLine(x)) + '">' +
-        '<span class="row__rank">' + x.rank + '</span>' +
-        '<span class="row__who"><span class="row__name">' + who + '</span>' + gradeMark(x.grade) + '</span>' +
-        '<span class="row__terms">' + trail + terms + '</span>' +
+    // The first line is why it is here (the project terms it shares); the second is what it is.
+    const terms = x.top_terms && x.top_terms.length ? x.top_terms.map(tt => esc(tt.term)).join(' · ') : 'None of the project’s terms; placed on meaning';
+    const who = x.yours ? '<b class="row__yours">Yours</b>' + (m ? esc(m.name) : 'your resume') : esc(degreeLine(x)) + '<span class="row__id">' + esc(x.id) + '</span>';
+    // While two resumes are compared, a row picks the one to compare with.
+    const to = route.vs && W.rid && x.id !== W.rid ? href(W.id, W.rid) + '/vs/' + enc(x.id) : href(W.id, x.id);
+    return '<li class="row' + (x.yours ? ' row--you' : '') + (x.rank > 999 ? ' row--wide' : '') + '" data-id="' + esc(x.id) + '"' + (on ? ' data-on' : '') + (route.vs === x.id ? ' data-vs' : '') + '>' +
+      '<a class="row__a" href="' + to + '" aria-label="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + ', ranked ' + x.rank + '">' +
+        '<span class="row__rank">' + fmt(x.rank) + '</span>' +
+        '<span class="row__body"><span class="row__terms">' + trail + terms + '</span><span class="row__who">' + who + gradeMark(x.grade) + '</span></span>' +
         '<span class="row__score">' + bar(w * x.exact, (1 - w) * x.meaning) + '<span class="num">' + x.score.toFixed(2) + '</span></span></a>' +
-      (x.yours ? '<span class="row__k"></span>' : '<button type="button" class="keep" data-keep="' + esc(x.id) + '" aria-pressed="' + isKept(W.id, x.id) + '" aria-label="Keep resume ranked ' + x.rank + '" title="Keep (K)">' + keepMark(isKept(W.id, x.id)) + '</button>') + '</li>';
+      (x.yours ? '<span class="row__k"></span>' : '<button type="button" class="keep" data-keep="' + esc(x.id) + '" aria-pressed="' + isKept(W.id, x.id) + '" aria-label="Keep resume ' + esc(x.id) + '" title="Keep (K)">' + keepMark(isKept(W.id, x.id)) + '</button>') + '</li>';
   }
   function drawList(moved) {
     const list = $('rl'), r = W.rank, before = {};
@@ -683,10 +883,10 @@
   function briefHTML() {
     const s = W.subject, r = W.rank, body = sentences(s.abstract), lead = body.splice(0, 2).join(' '), paras = [];
     for (let i = 0; i < body.length; i += 4) paras.push('<p>' + esc(body.slice(i, i + 4).join(' ').trim()) + '</p>');
-    const stopped = !r.computational ? '<div class="note note--stop">' + icon('x') + '<div><b>Nothing was ranked.</b> The project gate found no computational work in this text.' + (s.yours ? ' Say what the work involves: methods, tools, data.' : '') + '</div>' + (s.yours ? '<a class="btn btn--sm" href="#/add/project">Write another description</a>' : '') + '</div>' : '';
-    const nolex = r.computational && s.yours && !s.terms.length ? '<div class="note">' + icon('alert') + '<div><b>Ranked on meaning only.</b> No known project term appears word for word in this text.</div></div>' : '';
+    const stopped = !r.computational && s.yours ? '<p class="bsec"><a class="btn btn--sm" href="#/add/project">Write another description</a></p>' : '';
+    const nolex = r.computational && s.yours && !s.terms.length ? '<p class="bsec bsec--say">Ranked on meaning only: no known project term appears word for word in this text.</p>' : '';
     const all = s.terms_in_resumes, first = all.slice(0, 12), more = all.slice(12), n = s.terms.length;
-    const kinds = s.signals.length ? '<section class="bsec"><h3>Kinds of computing work it names</h3><ul class="kindlist">' + s.signals.map(k => '<li>' + icon(k) + '<b>' + AREAS[k] + '</b><span>' + esc((s.evidence[k] || []).join(', ')) + '</span></li>').join('') + '</ul></section>' : '';
+    const kinds = s.signals.length ? '<section class="bsec"><h3>Kinds of computing work it names</h3><dl class="kindlist">' + s.signals.map(k => '<div><dt>' + AREAS[k] + '</dt><dd>' + esc((s.evidence[k] || []).join(', ')) + '</dd></div>').join('') + '</dl></section>' : '';
     return '<article class="brief" id="pane-brief">' + stopped + nolex +
       '<section class="bsec"><h3>Description</h3><p class="lead">' + esc(lead.trim()) + '</p>' + (paras.length ? '<div class="rest" id="more-rest" hidden>' + paras.join('') + '</div><button type="button" class="link" data-more="more-rest">Read the rest</button>' : '') + '</section>' +
       (r.computational && all.length ? '<section class="bsec"><h3><i class="sw sw--e"></i>Terms to look for <small>' + fmt(all.length) + ' of its ' + fmt(n) + (s.yours ? ' known terms' : ' NIH terms') + ' appear in some resume; the rarest count most</small></h3><div class="chips">' + first.map(t => '<span class="chip">' + esc(t) + '</span>').join('') +
@@ -755,20 +955,27 @@
       w ? '+' + e.toFixed(2) : '', [['BM25', r.bm25.toFixed(2)], ['Scaled within this project', r.exact.toFixed(2)], ['Share of the mix', pct(w)]]);
     const pG = part('part--gate', icon('check', 'part__ok'), 'Eligible', g.reason === 'PASS' ? 'States a computing degree in its ' + (g.scope === 'education_section' ? 'education section' : 'text') + ', so it passed the degree gate'
       : g.reason === 'PASS_DEGREE_UNKNOWN' ? 'States no degree. Resumes like this are included unless you leave them out' : 'Outside the degree gate at this setting', '', null);
-    // For your own resume: the project's heaviest terms it lacks.
-    const lack = d.yours && w && d.lacking && d.lacking.length ? part('part--lack', icon('plus', 'part__ok'), 'What would move it up', 'The project’s heaviest terms it lacks are ' + d.lacking.map(t => '<span class="chip chip--miss">' + esc(t) + '</span>').join(' ') + '. Where one is true of you, naming it would raise the exact-terms part.', '', null) : '';
+    // For your own resume: project terms that the resumes ranked above it share and it lacks.
+    const found = {}; d.found.forEach(f => { found[f.term] = true; });
+    // Counted over the resumes above it in the list shown, by how many have the term and how much it gave them.
+    const above = rows().filter(x => !x.yours && x.rank < r.rank), tally = {}, gave = {};
+    above.forEach(x => (x.top_terms || []).forEach(tt => { if (!found[tt.term]) { tally[tt.term] = (tally[tt.term] || 0) + 1; gave[tt.term] = (gave[tt.term] || 0) + (tt.weight || 0); } }));
+    const lackAbove = Object.keys(tally).sort((a, b) => tally[b] - tally[a] || gave[b] - gave[a]).slice(0, 3);
+    const lack = d.yours && w && r.rank > 1 ? part('part--lack', icon('plus', 'part__ok'), 'What would move it up', lackAbove.length
+      ? 'Of the project’s terms it lacks, ' + (above.length === r.rank - 1 ? 'the ' + many(above.length, 'resume') + ' above it' : 'the top ' + fmt(above.length) + ' resumes') + ' most often have ' + andList(lackAbove.map((t, i) => '<b>' + esc(t) + '</b> (' + (i ? '' : 'in ') + tally[t] + (i ? '' : ' of ' + above.length) + ')')) + '. Where one is true of you, naming it would raise the exact-terms part.'
+      : 'The resumes above it have no project term it lacks among their strongest; they are ahead on meaning, which reads the whole text.', '', null) : '';
     // The row just above in the list, or the one below the first, to set this resume beside.
     const shown = rows(), at = shown.map(x => x.id).indexOf(d.id), other = shown[at > 0 ? at - 1 : 1];
-    const near = 1 - w ? '<section class="near" id="near"><h3><i class="sw sw--m"></i>Closest passages <small>read one at a time against the project</small></h3><div id="near-body"><i class="sk"></i><i class="sk" style="width:70%"></i></div></section>' : '';
-    const who = d.yours ? 'Your resume' : esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reason }));
-    const sub = [d.yours ? esc(mine ? mine.name : '') + (mine ? ' · ' : '') + esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reason })) : '', 'Chosen ' + (m >= e ? 'mostly on meaning' : 'mostly on exact terms'), r.grade == null ? '' : gradeMark(r.grade) + 'graded ' + (r.grade === 3 ? 'relevant' : r.grade === 1 ? 'partly relevant' : 'not relevant') + ' by hand'].filter(Boolean).join('<span class="sep">·</span>');
+    const near = 1 - w ? '<section class="near" id="near"><h3><i class="sw sw--m"></i>Closest passages</h3><div id="near-body"><i class="sk"></i><i class="sk" style="width:70%"></i></div></section>' : '';
+    const line = esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reason }));
+    const who = (d.yours ? 'Your resume' : 'Resume <span class="pid">' + esc(d.id) + '</span>') + ', ' + ord(r.rank) + ' of ' + fmt(c.pool);
+    const sub = [d.yours && mine ? esc(mine.name) : '', line, 'chosen ' + (m >= e ? 'mostly on meaning' : 'mostly on exact terms'), r.grade == null ? '' : gradeMark(r.grade) + 'graded ' + GRADE[r.grade] + ' by hand'].filter(Boolean).join('<span class="sep">·</span>');
     return '<article class="why' + (d.yours ? ' why--you' : '') + '" id="pane-sheet" aria-label="Why this resume ranked where it did" tabindex="-1">' +
-      '<header class="wh"><div class="wh__rank"><b>' + ord(r.rank) + '</b><span>of ' + fmt(c.pool) + '</span></div>' +
-        '<div class="wh__id"><h2>' + who + '</h2><p>' + sub + '</p></div>' +
+      '<header class="wh"><div class="wh__id"><h2>' + who + '</h2><p>' + sub + '</p></div>' +
         '<div class="wh__acts">' + (other ? '<a class="btn btn--sm" id="s-vs" href="' + href(W.id, d.id) + '/vs/' + enc(other.id) + '">Compare with ' + ord(other.rank) + '</a>' : '') +
           (d.yours ? '' : '<button type="button" class="btn btn--sm" id="s-keep" data-keep="' + esc(d.id) + '" aria-pressed="' + kept + '">' + keepMark(kept) + (kept ? 'Kept' : 'Keep') + '</button>') +
           '<a class="iconbtn" href="' + href(W.id) + '" aria-label="Close resume" title="Close (Esc)">' + icon('x') + '</a></div></header>' +
-      '<section class="score" id="band"><div class="score__head"><h3>Why it ranked ' + ord(r.rank) + '</h3><span class="score__total">Score <b class="num">' + r.score.toFixed(2) + '</b></span></div>' +
+      '<section class="score" id="band"><div class="score__head"><h3>Why it ranked here</h3><span class="score__total">Score <b class="num">' + r.score.toFixed(2) + '</b></span></div>' +
         '<div class="score__bar">' + bar(e, m) + '</div>' +
         '<ul class="parts">' + pG + (m >= e ? pM + pE : pE + pM) + lack + '</ul>' +
         '<p class="score__foot"><button type="button" class="link" data-nums aria-expanded="false">Show the numbers</button><span class="score__src" hidden>Resume <span class="pid">' + esc(d.id) + '</span>, ' + many(d.words, 'word') + (d.category ? ', filed under “' + esc(d.category) + '” in the source dataset' : '') + '</span></p></section>' +
@@ -781,6 +988,8 @@
     const nextExtra = /^r-/.test(route.rid || '') ? route.rid : W.extra;
     if (nextExtra !== W.extra && /^r-/.test(route.rid || '')) { W.extra = nextExtra; rankRequest(route.rid).then(rank => { if (!W) return; W.rank = rank; drawYou(); drawList(false); showDetail(instant); }); return; }
     drawHead();
+    // The three rankers take the whole width: the list beside them would repeat the blend's column.
+    $('proj').classList.toggle('proj--cmp', !!route.cmp);
     if (route.cmp) showCompare(); else showResume(route.rid, instant);
   }
   function showResume(rid, instant) {
@@ -799,6 +1008,10 @@
     }
     if (!rid && W.rank.also) { W.rank.also = null; drawList(false); }
     W.rid = rid || null;
+    // Comparing changes what a row in the list does (it picks the other resume), so the list is redrawn.
+    const vsNow = rid && route.vs ? route.vs : null;
+    if ((W.listVs || null) !== vsNow) { W.listVs = vsNow; drawList(false); }
+    drawPbar();
     $('proj').classList.toggle('proj--open', !!rid);
     $$($('rl'), '.row').forEach(el => { if (el.dataset.id === rid) el.setAttribute('data-on', ''); else el.removeAttribute('data-on'); });
     const lit = $('rl').querySelector('.row[data-on]'); if (lit) lit.scrollIntoView({ block: 'nearest' });
@@ -835,7 +1048,7 @@
         $('near-body').innerHTML = got.passages.length ? got.passages.map(p => {
           const end = Math.min(p[1], p[0] + 380);
           return '<div class="near__row"><span class="near__n num" title="Cosine of this passage and the project description">' + p[2].toFixed(2) + '</span><p>' + textHTML(d, p[0], end).replace(/\n+/g, ' ') + (end < p[1] ? ' …' : '') + '</p></div>';
-        }).join('') + '<p class="near__note">The ' + got.passages.length + ' of its ' + got.pieces + ' passages most like the project description, each with its own cosine. The score itself compares the whole resume at once' + (r && r.cosine != null ? ' (cosine ' + r.cosine.toFixed(2) + ')' : '') + '.</p>'
+        }).join('') + '<p class="near__note">The ' + got.passages.length + ' of its ' + got.pieces + ' passages nearest the description, by cosine. The score reads the whole resume' + (r && r.cosine != null ? ' (cosine ' + r.cosine.toFixed(2) + ')' : '') + '.</p>'
           : '<p class="near__note">This resume is too short to cut into passages.</p>';
         if ($('s-doc') && W.tab !== 'full') $('s-doc').innerHTML = docHTML(d);
       });
@@ -856,14 +1069,14 @@
         : dm > 0 ? 'It leads on meaning by ' + gap(dm) + ', which outweighs trailing on exact terms by ' + gap(de) + '.'
           : 'It leads on exact terms by ' + gap(de) + ', which outweighs trailing on meaning by ' + gap(dm) + '.');
     const chips = (list, cls) => list.length ? '<div class="chips">' + list.slice(0, 14).map(t => '<span class="chip' + cls + '">' + esc(t) + '</span>').join('') + (list.length > 14 ? '<span class="chip chip--more">+' + (list.length - 14) + '</span>' : '') + '</div>' : '<p class="vs__none">None</p>';
-    const col = (d, r, e, m, mine) => '<section class="vs__col"><a class="vs__head" href="' + href(W.id, d.id) + '"><span class="vs__rank' + (d.yours ? ' vs__rank--you' : '') + '">' + r.rank + '</span><span class="vs__id"><b>' + (d.yours ? 'Your resume' : esc(degreeLine({ degrees: d.gate.degrees, fields: d.gate.fields, reason: d.gate.reason }))) + '</b>' +
-        '<small>Score ' + r.score.toFixed(3) + (r.grade == null ? '' : ' · graded ' + r.grade + ' by hand') + '</small></span></a>' +
+    const col = (d, r, e, m, mine) => '<section class="vs__col' + (d.yours ? ' vs__col--you' : '') + '"><a class="vs__head" href="' + href(W.id, d.id) + '"><span class="vs__rank">' + ord(r.rank) + '</span><span class="vs__id"><b>' + (d.yours ? 'Your resume' : esc(degreeLine({ degrees: d.gate.degrees, fields: d.gate.fields, reason: d.gate.reason }))) + '</b>' +
+        '<small>' + (d.yours ? '' : 'Resume ' + esc(d.id) + ' · ') + 'score ' + r.score.toFixed(3) + (r.grade == null ? '' : ' · graded ' + GRADE[r.grade] + ' by hand') + '</small></span></a>' +
       '<div class="score__bar">' + bar(e, m) + '</div>' +
       '<dl class="facts facts--vs"><div><dt><i class="sw sw--m"></i>Meaning</dt><dd>+' + m.toFixed(2) + (r.meaning_rank ? ', ' + ord(r.meaning_rank) + ' closest of ' + fmt(c.meaning) : '') + '</dd></div>' +
       '<div><dt><i class="sw sw--e"></i>Exact terms</dt><dd>+' + e.toFixed(2) + ', ' + many(d.found.length, 'term') + (r.exact_rank ? ', ' + ord(r.exact_rank) + ' of ' + fmt(c.exact) : '') + '</dd></div></dl>' +
       '<h4>Terms only this one has</h4>' + chips(mine, ' chip--hit') + '</section>';
     return '<article class="why" id="pane-sheet" aria-label="Two resumes compared" tabindex="-1">' +
-      '<header class="wh wh--plain"><div class="wh__id"><h2>Why ' + ord(rA.rank) + ' ranks above ' + ord(rB.rank) + '</h2><p>' + say + '</p></div>' +
+      '<header class="wh wh--plain"><div class="wh__id"><h2>Why ' + ord(rA.rank) + ' ranks above ' + ord(rB.rank) + '</h2><p>' + say + '</p><p class="wh__hint">Pick any other resume in the list to compare with it instead.</p></div>' +
       '<div class="wh__acts"><a class="iconbtn" href="' + href(W.id, open) + '" aria-label="Back to the resume" title="Back to the resume">' + icon('x') + '</a></div></header>' +
       '<div class="vs">' + col(dA, rA, eA, mA, only(tA, tB)) + col(dB, rB, eB, mB, only(tB, tA)) + '</div>' +
       '<section class="vs__both"><h4>Terms both have</h4>' + chips(both, '') + '</section></article>';
@@ -884,7 +1097,7 @@
   function cmpHTML(got, n) {
     const names = ['Exact terms only', 'Blend ' + pct(got[1].weight) + ' / ' + pct(1 - got[1].weight), 'Meaning only'];
     return '<article class="why" id="pane-cmp"><header class="wh wh--plain"><div class="wh__id"><h2>Three rankers, one project</h2>' +
-      '<p>The top ' + n + ' by exact terms alone, by the blend, and by meaning alone. A line joins the same resume from one list to the next.</p></div>' +
+      '<p>The top ' + n + ' by exact terms alone, by the blend, and by meaning alone. <span id="cmp-say">Point at a resume to pick it out in all three.</span></p></div>' +
       '<div class="wh__acts"><a class="iconbtn" href="' + href(W.id) + '" aria-label="Close" title="Close">' + icon('x') + '</a></div></header>' +
       '<div class="cmp" id="cmp"><svg class="cmp__lines" id="cmp-lines" aria-hidden="true"></svg>' + got.map((r, i) => {
         const g = r.graded, all5 = SCORED[r.weight], mineIn = r.results.slice(0, 5).some(x => x.yours);
@@ -894,14 +1107,17 @@
           : all5 != null && r.mode === 'allow_unknown' ? '<b class="num">' + all5.toFixed(2) + '</b> mean nDCG@5 over all projects' : '&nbsp;';
         return '<section class="cmp__col" data-col="' + i + '"><h3 class="cmp__name">' + (i === 0 ? '<i class="sw sw--e"></i>' : i === 2 ? '<i class="sw sw--m"></i>' : '<i class="sw sw--e"></i><i class="sw sw--m"></i>') + names[i] + '</h3>' +
           '<p class="cmp__fig">' + fig + '</p>' +
-          '<ol class="cmp__list">' + r.results.map(x => '<li class="cmp__row' + (x.yours ? ' cmp__row--you' : '') + '" data-id="' + esc(x.id) + '"><a href="' + href(W.id, x.id) + '"><span class="cmp__rank">' + x.rank + '</span><span class="cmp__who">' + (x.yours ? 'Your resume' : esc(degreeLine(x))) + '</span>' + gradeMark(x.grade) + '</a></li>').join('') + '</ol></section>';
+          '<ol class="cmp__list">' + r.results.map(x => '<li class="cmp__row' + (x.yours ? ' cmp__row--you' : '') + '" data-id="' + esc(x.id) + '"><a href="' + href(W.id, x.id) + '"><span class="cmp__rank">' + x.rank + '</span><span class="cmp__who"><b>' + (x.yours ? 'Your resume' : esc(degreeLine(x))) + '</b><small>' + (x.yours ? esc((findMine(x.id) || {}).name || '') : esc(x.id)) + '</small></span>' + gradeMark(x.grade) + '</a></li>').join('') + '</ol></section>';
       }).join('') + '</div></article>';
   }
   // The lines between the three lists: one for each resume that is in two neighbouring lists.
   function drawLinks() {
     const box = $('cmp'), svgEl = $('cmp-lines'); if (!box || !svgEl) return;
     const frame = box.getBoundingClientRect(), cols = $$(box, '.cmp__col'); let out = '';
-    for (let i = 0; i + 1 < cols.length; i++) {
+    // Side by side, lines join each resume across the lists; stacked on a narrow screen, none are drawn.
+    const across = cols.length > 1 && cols[1].getBoundingClientRect().top < cols[0].getBoundingClientRect().bottom - 4;
+    if ($('cmp-say')) $('cmp-say').textContent = across ? 'A line joins the same resume from one list to the next; point at one to pick it out in all three.' : 'Point at a resume to pick it out in all three.';
+    for (let i = 0; across && i + 1 < cols.length; i++) {
       const right = {}; $$(cols[i + 1], '.cmp__row').forEach(el => { right[el.dataset.id] = el.getBoundingClientRect(); });
       $$(cols[i], '.cmp__row').forEach(el => {
         const a = el.getBoundingClientRect(), b = right[el.dataset.id]; if (!b) return;
@@ -933,50 +1149,96 @@
 
   /* ---------- browsing every project (the way in for someone with nothing of their own yet) ---------- */
   function drawBrowse() {
-    const b = S.browse, o = S.overview, act = activeId();
-    const counts = {}; S.projects.forEach(p => { if (!p.yours && p.computational) p.signals.forEach(k => { counts[k] = (counts[k] || 0) + 1; }); });
-    const stopped = S.projects.filter(p => !p.computational && !p.yours).length;
-    if (!act && b.sort === 'rank') b.sort = 'institute';
+    const b = S.browse, act = activeId();
+    // Counted by project: a grant listed for two fiscal years is one project.
+    const grants = Object.keys(S.grants).map(k => S.grants[k]);
+    const comp = grants.filter(g => g.some(p => p.computational)), stopped = grants.filter(g => g.some(p => !p.computational));
+    const counts = {}; comp.forEach(g => { const seen = {}; g.forEach(p => (p.signals || []).forEach(k => { seen[k] = true; })); Object.keys(seen).forEach(k => { counts[k] = (counts[k] || 0) + 1; }); });
+    const graded = comp.filter(g => g.some(p => S.gradedIds[p.id])).length;
+    if ((!act || b.scope === 'stopped') && b.sort === 'rank') b.sort = 'institute';
+    const sorts = [['institute', 'By institute'], ['title', 'By title']].concat(act && b.scope === 'computational' ? [['rank', 'By your rank']] : []);
     P().innerHTML = '<div class="browse"><header class="bh"><h1>All projects</h1>' +
-      seg('scope', [['computational', 'Computational <span class="seg__n">' + fmt(o.computational) + '</span>'], ['stopped', 'Stopped at the gate <span class="seg__n">' + fmt(stopped) + '</span>']], b.scope, 'Which projects') + '</header>' +
-      '<div class="bf"><label class="filter">' + icon('search') + '<input id="b-q" type="search" placeholder="Filter by title, department, institute or number" autocomplete="off" spellcheck="false" aria-label="Filter projects" value="' + esc(b.q) + '"></label>' +
-        (act ? '<span class="bf__sort"><span class="bf__l">Order</span>' + seg('sort', [['institute', 'By institute'], ['rank', 'By your rank']], b.sort, 'Order projects') + '</span>' : '') + '</div>' +
-      (b.scope === 'computational' ? '<div class="kindf" role="group" aria-label="Kind of computational work"><button type="button" class="kf" data-area="" aria-pressed="' + !b.area + '">All kinds</button>' +
+      seg('scope', [['computational', 'Computational <span class="seg__n">' + fmt(comp.length) + '</span>'], ['stopped', 'Stopped at the gate <span class="seg__n">' + fmt(stopped.length) + '</span>']], b.scope, 'Which projects') + '</header>' +
+      '<p class="bh__say">' + (b.scope === 'computational' ? 'Each has its resumes ranked. NIH lists most grants once per fiscal year; a grant listed for 2025 and 2026 is one row here, and opens on the year with hand grades or the latest.' : 'The project gate found no computational work in these, so no resumes are ranked for them.') + '</p>' +
+      '<div class="bf"><label class="filter">' + icon('search') + '<input id="b-q" type="search" placeholder="Filter by title, topic, department, institute or grant number" autocomplete="off" spellcheck="false" aria-label="Filter projects" value="' + esc(b.q) + '"></label>' +
+        '<span class="bf__sort"><span class="bf__l">Order</span>' + seg('sort', sorts, b.sort, 'Order projects') + '</span></div>' +
+      (b.scope === 'computational' ? '<div class="kindf" role="group" aria-label="Narrow the list"><button type="button" class="kf" data-area="" aria-pressed="' + !b.area + '">All kinds</button>' +
+        '<button type="button" class="kf" data-area="graded" aria-pressed="' + (b.area === 'graded') + '">Graded by hand<span class="kf__n">' + fmt(graded) + '</span></button>' +
         Object.keys(AREAS).sort((x, y) => (counts[y] || 0) - (counts[x] || 0)).map(k => '<button type="button" class="kf" data-area="' + k + '" aria-pressed="' + (b.area === k) + '">' + AREAS[k] + '<span class="kf__n">' + fmt(counts[k] || 0) + '</span></button>').join('') + '</div>' : '') +
       '<div id="b-list"></div></div>';
     drawBrowseList();
+    if (b.q) findText(b.q);
     if (act) ensureFit().then(f => { if (f && route.view === 'browse') drawBrowseList(); });
   }
+  // Projects whose description or NIH terms hold the words, from the server, kept by query.
+  let findTimer = 0;
+  function findText(q) {
+    q = q.trim(); clearTimeout(findTimer);
+    if (norm(q).replace(/ /g, '').length < 3 || S.found[q]) return;
+    findTimer = setTimeout(() => {
+      api('find?q=' + enc(q)).then(got => {
+        const by = {}; got.forEach(x => { by[x.id] = x; }); S.found[q] = by;
+        if (route.view === 'browse' && S.browse.q.trim() === q) drawBrowseList();
+        if (J && J.q.trim() === q) drawJump();
+      }, () => {});
+    }, 220);
+  }
+  // The listings that pass the filter, folded into one row per grant.
   function browseRows() {
-    const b = S.browse, toks = norm(b.q).split(' ').filter(Boolean);
-    return S.projects.filter(p => {
+    const b = S.browse, toks = norm(b.q).split(' ').filter(Boolean), found = S.found[b.q.trim()] || {};
+    const list = S.projects.filter(p => {
       if (p.yours) return false;
       if (b.scope === 'stopped' ? p.computational : !p.computational) return false;
-      if (b.area && b.scope === 'computational' && p.signals.indexOf(b.area) < 0) return false;
-      return toks.every(t => p._h.indexOf(t) >= 0);
+      if (b.area === 'graded' && b.scope === 'computational' && !twins(p.id).some(x => S.gradedIds[x.id])) return false;
+      if (b.area && b.area !== 'graded' && b.scope === 'computational' && p.signals.indexOf(b.area) < 0) return false;
+      p._why = null;
+      if (toks.every(t => p._h.indexOf(t) >= 0)) return true;
+      if (found[p.id]) { p._why = found[p.id]; return true; }
+      return false;
     });
+    return fold(list);
   }
   function drawBrowseList() {
-    const b = S.browse, list = browseRows(), fit = S.fit && activeId() && S.fit.key === fitKey(activeId()) ? S.fit : null;
-    const ranks = fit && fit.ranks ? fit.ranks : null;
-    const rowB = p => {
-      const kept = S.kept[p.id] ? Object.keys(S.kept[p.id].items).length : 0, r = ranks ? ranks[p.id] : null;
-      return '<li><a class="brow" href="' + href(p.id) + '"><span class="brow__t">' + esc(p.title) + '</span><span class="brow__d">' + esc(deptOf(p.dept)) + '</span>' +
-        '<span class="brow__x">' + (kept ? '<span class="tag tag--kept">' + keepMark(true) + kept + ' kept</span>' : '') + (r ? yrTag(r) : '') + '</span></a></li>';
+    const b = S.browse, groupsAll = browseRows(), fit = S.fit && activeId() && S.fit.key === fitKey(activeId()) ? S.fit : null;
+    // Stopped projects rank nobody, so that list has no column of your ranks.
+    const ranks = fit && fit.ranks && b.scope !== 'stopped' ? fit.ranks : null, q = b.q.trim();
+    const yours = mineOf('project').map(m => S.byId[m.id]).filter(p => p && (b.scope === 'stopped' ? !p.computational : p.computational) && (!q || p._h.indexOf(norm(q)) >= 0));
+    const rowB = g => {
+      const p = g.main, best = ranks ? bestOf(g.items, ranks) : null;
+      const kept = g.items.reduce((n, x) => n + (S.kept[x.id] ? Object.keys(S.kept[x.id].items).length : 0), 0);
+      const why = g.items.map(x => x._why).filter(Boolean)[0];
+      const meta = [deptOf(p.dept), g.items.length > 1 ? yearsOf(g.items) : 'fiscal ' + p.year, awardNo(p)].filter(Boolean).join(' · ');
+      return '<li><a class="brow" href="' + href(p.id) + '"><span class="brow__main"><span class="brow__t">' + (q ? highlight(p.title, q) : esc(p.title)) + '</span>' +
+        '<span class="brow__d">' + esc(meta) + (g.items.some(x => S.gradedIds[x.id]) ? '<span class="brow__g">graded by hand</span>' : '') + (kept ? '<span class="brow__k">' + keepMark(true) + kept + ' kept</span>' : '') + '</span>' +
+        (why ? '<span class="brow__s">' + (why.in === 'terms' ? 'NIH term: ' : '') + highlight(why.snippet, q) + '</span>' : '') + '</span>' +
+        '<span class="brow__r">' + (best ? yrTag(best.rank, g.items.length > 1 ? best.year : null) : '') + '</span></a></li>';
     };
-    let html;
-    if (!list.length) html = '<p class="bempty">No project matches. <button type="button" class="link" data-clear>Clear the filter</button></p>';
+    const yourRow = p => '<li><a class="brow brow--yours" href="' + href(p.id) + '"><span class="brow__main"><span class="brow__t">' + esc(p.title) + '</span><span class="brow__d">Your project</span></span><span class="brow__r"></span></a></li>';
+    const head = ranks ? '<span class="bl__h">Your rank</span>' : '';
+    let html = yours.length ? '<section class="bg"><h2 class="bg__h"><span>Yours</span><span class="bg__n">' + fmt(yours.length) + '</span></h2><ul class="bl">' + yours.map(yourRow).join('') + '</ul></section>' : '';
+    let order = [];
+    if (!groupsAll.length) html += '<p class="bempty">No project matches. <button type="button" class="link" data-clear>Clear the filter</button></p>';
     else if (b.sort === 'rank' && ranks) {
-      const ranked = list.filter(p => ranks[p.id]).sort((x, y) => ranks[x.id] - ranks[y.id] || x.title.localeCompare(y.title));
-      html = '<p class="bcount">' + many(ranked.length, 'project') + ', where your resume would rank best first</p><ol class="bl">' + ranked.map(rowB).join('') + '</ol>';
+      // The same order as the resume's own page: by rank, ties strongest score first.
+      const score = {}; ((fit && fit.results) || []).forEach(p => { score[p.id] = p.score; });
+      const ranked = groupsAll.map(g => ({ g: g, best: bestOf(g.items, ranks) })).filter(x => x.best).sort((x, y) => x.best.rank - y.best.rank || (score[y.best.id] || 0) - (score[x.best.id] || 0) || (x.g.main._k > y.g.main._k ? 1 : -1)).map(x => x.g);
+      order = ranked;
+      html += '<p class="bcount">' + many(ranked.length, 'project') + ', where your resume ranks best first</p><div class="bl__top">' + head + '</div><ol class="bl">' + ranked.map(rowB).join('') + '</ol>';
+    } else if (b.sort === 'title') {
+      order = groupsAll.slice().sort((x, y) => x.main._k > y.main._k ? 1 : x.main._k < y.main._k ? -1 : 0);
+      html += '<p class="bcount">' + many(order.length, 'project') + ', by title</p><div class="bl__top">' + head + '</div><ul class="bl">' + order.map(rowB).join('') + '</ul>';
     } else {
       const groups = {};
-      list.forEach(p => { (groups[p.agency || 'Other'] = groups[p.agency || 'Other'] || []).push(p); });
+      groupsAll.forEach(g => { const k = g.main.agency || 'Other'; (groups[k] = groups[k] || []).push(g); });
       const keys = Object.keys(groups).sort((x, y) => groups[y].length - groups[x].length || x.localeCompare(y));
-      html = '<p class="bcount">' + many(list.length, 'project') + ' from ' + many(keys.length, 'institute') + '</p>' +
-        keys.map(k => '<section class="bg"><h2 class="bg__h"><span>' + esc(INST[k] || k) + '</span><small>' + esc(INST[k] ? k : '') + '</small><span class="bg__n">' + fmt(groups[k].length) + '</span></h2><ul class="bl">' +
-          groups[k].sort((x, y) => x.title.localeCompare(y.title)).map(rowB).join('') + '</ul></section>').join('');
+      keys.forEach(k => groups[k].sort((x, y) => x.main._k > y.main._k ? 1 : x.main._k < y.main._k ? -1 : 0));
+      keys.forEach(k => { order = order.concat(groups[k]); });
+      html += '<p class="bcount">' + many(groupsAll.length, 'project') + ' from ' + many(keys.length, 'institute') + (ranks ? '; on the right, where your resume ranks in each' : '') + '</p>' +
+        keys.map(k => '<section class="bg"><h2 class="bg__h"><span>' + esc(INST[k] || k) + '</span><small>' + esc(INST[k] ? k : '') + '</small><span class="bg__n">' + many(groups[k].length, 'project') + '</span></h2><ul class="bl">' +
+          groups[k].map(rowB).join('') + '</ul></section>').join('');
     }
+    // The order shown, so a project opened from here can step to the next one.
+    S.list = { label: 'All projects', back: '#/projects', ids: order.map(g => g.key), hrefs: order.map(g => href(g.main.id)) };
     $('b-list').innerHTML = html;
   }
 
@@ -1028,16 +1290,24 @@
   function drawJump() {
     if (!J) return;
     const q = J.q.trim(), fit = S.fit && activeId() && S.fit.key === fitKey(activeId()) ? S.fit : null, ranks = fit && fit.ranks ? fit.ranks : {};
-    const groups = [];
+    const groups = [], one = p => ({ key: p.yours ? p.id : grantKey(p.id), items: p.yours ? [p] : twins(p.id), main: p });
     if (q) {
-      const found = searchProjects(q);
-      groups.push({ label: found.length ? 'Projects' : '', items: found.slice(0, 40) });
-      J.total = found.length;
+      // Titles, institutes, departments and numbers first; then descriptions and NIH terms, from the server.
+      // A grant matched in one year is listed with all its years, and opens on its main one.
+      const whole = g => { if (!g.main.yours) { g.items = twins(g.main.id); g.main = mainOf(g.items); } return g; };
+      const named = fold(searchProjects(q)).map(whole), shown = {};
+      named.forEach(g => { shown[g.key] = true; });
+      const found = S.found[q], more = found ? fold(Object.keys(found).map(id => S.byId[id]).filter(p => p && !shown[grantKey(p.id)])).map(whole) : [];
+      more.forEach(g => { g.why = g.items.map(p => found[p.id]).filter(Boolean)[0]; });
+      groups.push({ label: named.length ? 'By title, institute, department or number' : '', items: named.slice(0, 30) });
+      if (more.length) groups.push({ label: 'In the description or NIH terms', items: more.slice(0, 20) });
+      J.total = named.length + more.length;
+      findText(q);
     } else {
-      const yours = mineOf('project').map(m => S.byId[m.id]).filter(Boolean);
-      const recent = S.recent.map(id => S.byId[id]).filter(p => p && !p.yours).slice(0, 5);
-      const best = fit && fit.results ? fit.results.slice(0, 5).map(r => S.byId[r.id]).filter(Boolean) : [];
-      const graded = (S.overview.graded || []).map(g => S.byId[g.id]).filter(Boolean);
+      const yours = mineOf('project').map(m => S.byId[m.id]).filter(Boolean).map(one);
+      const recent = S.recent.map(id => S.byId[id]).filter(p => p && !p.yours).slice(0, 5).map(one);
+      const best = fit && fit.ranks ? byPlace(grantCounts(fit.ranks).rows, fit).slice(0, 5).map(b => one(S.byId[b.id])) : [];
+      const graded = (S.overview.graded || []).map(g => S.byId[g.id]).filter(Boolean).map(one);
       if (yours.length) groups.push({ label: 'Your projects', items: yours });
       if (recent.length) groups.push({ label: 'Recent', items: recent });
       if (best.length) groups.push({ label: 'Where your resume ranks best', items: best });
@@ -1046,21 +1316,24 @@
     }
     J.items = [];
     let html = '';
-    groups.forEach(g => {
-      if (!g.items.length) return;
-      html += (g.label ? '<p class="jg">' + g.label + '</p>' : '');
-      g.items.forEach(p => {
-        const i = J.items.length; J.items.push(p);
-        const right = p.yours ? '<span class="youtag youtag--sm">Yours</span>' : ranks[p.id] ? yrTag(ranks[p.id]) : !p.computational ? '<span class="jo__stop">Stopped at the gate</span>' : '';
+    groups.forEach(gr => {
+      if (!gr.items.length) return;
+      html += (gr.label ? '<p class="jg">' + gr.label + '</p>' : '');
+      gr.items.forEach(g => {
+        const p = g.main, i = J.items.length; J.items.push(p);
+        const best = p.yours ? null : bestOf(g.items, ranks);
+        const right = p.yours ? '<span class="youtag">Yours</span>' : best ? yrTag(best.rank, g.items.length > 1 ? best.year : null) : !p.computational ? '<span class="jo__stop">Stopped at the gate</span>' : '';
+        const years = g.items.length > 1 ? yearsOf(g.items) : p.year ? 'fiscal ' + p.year : '';
+        const meta = p.yours ? esc('Your project') : highlight([instLabel(p.agency), years].filter(Boolean).join(' · '), q) + (g.items.some(x => S.gradedIds[x.id]) ? ' · <b class="jo__g">graded by hand</b>' : '') + ' · ' + highlight([deptOf(p.dept), p.id].filter(Boolean).join(' · '), q);
         html += '<a class="jo" role="option" id="jo-' + i + '" href="' + href(p.id) + '" aria-selected="' + (i === J.sel) + '" data-jo="' + i + '"><span class="jo__body"><span class="jo__t">' + highlight(p.title, q) + '</span>' +
-          '<span class="jo__m">' + (p.yours ? 'Your project' : [instLabel(p.agency), deptOf(p.dept), p.id].filter(Boolean).map(esc).join(' · ')) + '</span></span>' + right + '<span class="jo__go" aria-hidden="true">' + icon('enter') + '</span></a>';
+          '<span class="jo__m">' + meta + '</span>' + (g.why ? '<span class="jo__s">' + (g.why.in === 'terms' ? 'NIH term: ' : '') + highlight(g.why.snippet, q) + '</span>' : '') + '</span>' + right + '<span class="jo__go" aria-hidden="true">' + icon('enter') + '</span></a>';
       });
     });
-    if (!J.items.length) html = '<p class="jempty">No project matches “' + esc(q) + '”. Try fewer words, a department, or a project number.</p>';
+    if (!J.items.length) html = '<p class="jempty">' + (q && !S.found[q] && norm(q).length >= 3 ? 'Looking in the descriptions …' : 'No project matches “' + esc(q) + '”. Try fewer words, a department, or a grant number.') + '</p>';
     J.sel = Math.min(J.sel, Math.max(0, J.items.length - 1));
     $('j-list').innerHTML = html;
     $('j-q').setAttribute('aria-activedescendant', J.items.length ? 'jo-' + J.sel : '');
-    $('j-foot').innerHTML = '<span>' + (J.total != null ? many(J.total, 'project') + ' match' + (J.total === 1 ? 'es' : '') : fmt(S.projects.filter(p => !p.yours).length) + ' projects') + '</span><a href="#/projects" data-jump-close>Browse all projects' + icon('arrow') + '</a>';
+    $('j-foot').innerHTML = '<span>' + (J.total != null ? many(J.total, 'project') + ' match' + (J.total === 1 ? 'es' : '') : 'Press / anywhere to open this') + '</span><a href="#/projects" data-jump-close>Browse all ' + fmt(grantTotal()) + ' projects' + icon('arrow') + '</a>';
   }
   function moveJump(step) {
     if (!J || !J.items.length) return;
@@ -1073,15 +1346,15 @@
   /* ---------- shortlist ---------- */
   function drawShort() {
     const ids = Object.keys(S.kept), n = keptCount();
-    let html = '<div class="short"><header class="sh"><h1>Shortlist</h1>' + (n ? '<button type="button" class="btn" id="copy">' + icon('copy') + 'Copy as text</button>' : '') + '</header>';
-    if (!n) html += '<div class="empty">' + keepMark(false) + '<h2>Nothing kept yet</h2><p>Press Keep on a resume, or K while it is open, and it is listed here under its project.</p></div>';
+    let html = '<div class="short"><header class="sh"><div><h1>Shortlist</h1>' + (n ? '<p class="sh__say">' + many(n, 'resume') + ' kept from ' + many(ids.length, 'project') + ', kept in this browser. Each shows its rank when it was kept.</p>' : '') + '</div>' + (n ? '<button type="button" class="btn" id="copy">' + icon('copy') + 'Copy as text</button>' : '') + '</header>';
+    if (!n) html += '<div class="empty"><h2>Nothing kept yet</h2><p>Open a project, then press Keep on a resume (or K while it is open). It is listed here under its project.</p>' + (S.recent.length && S.byId[S.recent[0]] ? '<p><a class="link" href="' + href(S.recent[0]) + '">Back to ' + esc(S.byId[S.recent[0]].title) + '</a></p>' : '<p><a class="link" href="#/projects">Browse the projects</a></p>') + '</div>';
     ids.forEach(id => {
-      const items = S.kept[id].items, rids = Object.keys(items).sort((a, b) => items[a].rank - items[b].rank);
-      html += '<section class="ss"><h2><a href="' + href(id) + '">' + esc(S.kept[id].title) + '</a></h2><ol class="sl">' +
+      const items = S.kept[id].items, rids = Object.keys(items).sort((a, b) => items[a].rank - items[b].rank), p = S.byId[id];
+      html += '<section class="ss"><h2><a href="' + href(id) + '">' + esc(S.kept[id].title) + '</a>' + (p && !p.yours ? '<small>' + esc([instLabel(p.agency), 'fiscal ' + yearLabel(p)].join(' · ')) + '</small>' : '') + '</h2><ol class="sl">' +
         rids.map(rid => {
           const k = items[rid];
-          return '<li class="srow"><a class="srow__a" href="' + href(id, rid) + '"><span class="row__rank">' + k.rank + '</span><span class="srow__body"><b>' + esc(k.line) + gradeMark(k.grade) + '</b><small>' + esc((k.terms || []).join(' · ')) + '</small></span>' +
-            '<span class="row__score">' + bar(k.w * k.exact, (1 - k.w) * k.meaning) + '<span class="num">' + k.score.toFixed(2) + '</span></span></a>' +
+          return '<li class="srow"><a class="srow__a" href="' + href(id, rid) + '"><span class="row__rank">' + fmt(k.rank) + '</span><span class="srow__body"><b>' + esc(k.line) + '<span class="row__id">' + esc(rid) + '</span>' + gradeMark(k.grade) + '</b><small>' + esc((k.terms || []).join(' · ')) + '</small></span>' +
+            '<span class="row__score">' + bar(k.w * k.exact, (1 - k.w) * k.meaning) + '<span class="num">' + k.score.toFixed(2) + '</span></span><span class="srow__go" aria-hidden="true">' + icon('arrow') + '</span></a>' +
             '<button type="button" class="iconbtn" data-drop="' + esc(id) + '|' + esc(rid) + '" aria-label="Remove from shortlist" title="Remove">' + icon('x') + '</button></li>';
         }).join('') + '</ol></section>';
     });
@@ -1090,7 +1363,8 @@
   function copyShort() {
     const lines = [];
     Object.keys(S.kept).forEach(id => {
-      lines.push(S.kept[id].title + (/^m-/.test(id) ? '' : ' (' + id + ')'));
+      const p = S.byId[id];
+      lines.push(S.kept[id].title + (/^m-/.test(id) ? '' : ' (' + id + (p && p.year ? ', fiscal ' + p.year : '') + ')'));
       const items = S.kept[id].items;
       Object.keys(items).sort((a, b) => items[a].rank - items[b].rank).forEach(rid => { lines.push('  rank ' + items[rid].rank + '\tresume ' + rid + '\tscore ' + items[rid].score.toFixed(3) + '\t' + items[rid].line); });
       lines.push('');
@@ -1103,9 +1377,9 @@
   function drawHow() {
     const o = S.overview, rs = o.reasons, pass = rs.PASS || 0, none = rs.RESUME_NO_DEGREE_FOUND || 0, other = rs.RESUME_NO_STEM_DEGREE || 0;
     const meter = (parts, total) => '<span class="meter">' + parts.map(p => '<i class="' + p[1] + '" style="width:' + (p[0] / total * 100).toFixed(2) + '%"></i>').join('') + '</span>';
-    const step = (n, name, ask, text, file, fig, cls) => '<li class="hs' + (cls ? ' ' + cls : '') + '"><span class="hs__n">' + n + '</span><div class="hs__body"><h2>' + name + '</h2><p class="hs__ask">' + ask + '</p><p>' + text + '</p><p class="hs__file">' + file + '</p></div><div class="hs__fig">' + fig + '</div></li>';
+    const step = (n, name, ask, text, file, fig, cls) => '<li class="hs' + (cls ? ' ' + cls : '') + '"><span class="hs__n">' + n + '</span><div class="hs__body"><h2>' + name + '</h2><p class="hs__ask">' + ask + '</p><p>' + text + '</p><details class="hs__code"><summary>Code</summary><p>' + file + '</p></details></div><div class="hs__fig">' + fig + '</div></li>';
     const first = S.byId['5U24TR004111-04'] || S.projects.filter(p => p.computational && !p.yours)[0];
-    P().innerHTML = '<div class="how"><header class="hh"><h1>How it ranks</h1><p>A project is the query and the resumes are the documents. Five steps turn one into a ranked list of the other.</p></header>' +
+    P().innerHTML = '<div class="how"><header class="hh"><h1>How it ranks</h1><p>A project is the query and the resumes are the documents. Five steps turn one into a ranked list of the other.</p><p>The counts here are of NIH listings. NIH lists most grants once for each fiscal year, and each listing is ranked and scored on its own, so the ' + fmt(o.computational) + ' computational listings are ' + fmt(grantTotal()) + ' grants.</p></header>' +
       '<ol class="hsteps">' +
       step(1, 'Project gate', 'Does the description name computational work?', 'Reads the title, abstract and terms for nine kinds of computational work. A project that names none is stopped here, and nothing is ranked for it.', 'src/HardLayer/ProjectGate.py',
         meter([[o.computational, 'on']], o.projects) + '<p><b>' + fmt(o.computational) + '</b> of ' + fmt(o.projects) + ' projects pass</p>') +
@@ -1146,11 +1420,17 @@
     const on = p.querySelector('[aria-checked="true"]'); if (on) on.focus();
   }
   document.addEventListener('click', e => {
+    // A project opened from a list can step through that list; one opened any other way cannot.
+    const link = e.target.closest('a[href^="#/"]');
+    if (link) S.listOn = !!link.closest('#b-list, .plist, .step') || (S.listOn && /^#\/p\//.test(link.getAttribute('href')) && route.view === 'project' && !link.closest('.rail, .jump'));
     const inPop = e.target.closest('.pop, [data-pop]');
     if (!inPop) closePop(false);
-    const t = e.target.closest('[data-pop],[data-jump],[data-jump-close],[data-jo],[data-choose],[data-unfile],[data-remove],[data-readd],[data-forget],[data-activate],[data-more],[data-nums],[data-pick],[data-fittext],[data-area],[data-clear],[data-keep],[data-eg],[data-drop],[data-hit],[data-retry],[data-include],#a-go,#copy,[data-seg] > button');
+    const t = e.target.closest('[data-pop],[data-jump],[data-jump-close],[data-jo],[data-choose],[data-unfile],[data-remove],[data-readd],[data-forget],[data-activate],[data-more],[data-nums],[data-pick],[data-fittext],[data-area],[data-clear],[data-keep],[data-eg],[data-drop],[data-hit],[data-retry],[data-include],[data-toast],[data-rename],[data-sort-rank],#a-go,#copy,[data-seg] > button');
     if (!t) return;
     if (t.dataset.pop) { togglePop(t); return; }
+    if (t.dataset.toast !== undefined) { const fn = toastDo; $('toast').hidden = true; toastDo = null; if (fn) fn(); return; }
+    if (t.dataset.sortRank !== undefined) { S.browse.sort = 'rank'; S.browse.scope = 'computational'; S.prefs.sort = 'rank'; savePrefs(); return; }
+    if (t.dataset.rename) { rename(t.dataset.rename); return; }
     if (t.dataset.jump !== undefined) { openJump(''); return; }
     if (t.dataset.jumpClose !== undefined) { if (t.tagName !== 'A') e.preventDefault(); closeJump(); return; }
     if (t.dataset.jo !== undefined) { closeJump(); return; }
@@ -1175,7 +1455,7 @@
       $$(group, 'button').forEach(b => b.setAttribute('aria-checked', b === t));
       if (name === 'kind') { location.hash = '#/add/' + value; return; }
       if (name === 'scope') { S.browse.scope = value; S.browse.area = ''; drawBrowse(); return; }
-      if (name === 'sort') { S.browse.sort = value; drawBrowseList(); return; }
+      if (name === 'sort') { S.browse.sort = value; S.prefs.sort = value; savePrefs(); drawBrowseList(); return; }
       if (name === 'tab') { W.tab = value; $('s-doc').innerHTML = docHTML(W.detail); return; }
       if (name === 'ptop') { S.prefs.ptop = Number(value); savePrefs(); loadPlaced(); return; }
       S.prefs[name] = name === 'mode' ? value : Number(value); savePrefs(); rerank();
@@ -1196,20 +1476,44 @@
     }
     if (t.dataset.retry !== undefined) { route = { view: null }; render(); }
   });
+  // Your resume's name, changed in place on its page.
+  function rename(id) {
+    const m = findMine(id), h = $('pl-name'); if (!m || !h) return;
+    h.innerHTML = '<input id="pl-rename" class="rename" type="text" maxlength="80" aria-label="Name" value="' + esc(m.name) + '">';
+    const input = $('pl-rename'); input.focus(); input.select();
+    let done = false;
+    const save = keep => {
+      if (done) return; done = true;
+      const v = input.value.trim(); if (keep && v) { m.name = v; saveMine(); }
+      // The page may have changed under the box (a link followed while it was open).
+      if (document.contains(input)) drawPlacedHead();
+      drawRail();
+    };
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); save(true); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); save(false); } });
+    input.addEventListener('blur', () => save(true));
+  }
   document.addEventListener('input', e => {
-    if (e.target.id === 'b-q') { S.browse.q = e.target.value; drawBrowseList(); }
+    if (e.target.id === 'b-q') { S.browse.q = e.target.value; drawBrowseList(); findText(S.browse.q); }
     if (e.target.id === 'a-text') { S.draft[route.kind].text = e.target.value; if ($('a-go')) $('a-go').disabled = !e.target.value.trim(); $$(document, '.eg').forEach(b => b.removeAttribute('aria-pressed')); reading(); }
     if (e.target.id === 'j-q') { J.q = e.target.value; J.sel = 0; drawJump(); $('j-list').scrollTop = 0; }
   });
   document.addEventListener('change', e => {
     if (e.target.id === 'file' && e.target.files && e.target.files[0]) takeFile(e.target.files[0], S.chooseKind);
+    // Another of your resumes, shown in this project's list in place of the one there; it becomes the one shown everywhere.
+    if (e.target.id === 'you-pick' && W && W.rank) {
+      const id = e.target.value; S.active = id; store('rm.active', id); S.fit = null; W.extra = id; W.plain = null;
+      drawRail();
+      const reading = /^r-/.test(route.rid || '') ? null : W.rid, pid = W.id;
+      if (!reading && route.rid) location.hash = href(pid);
+      rankRequest(reading).then(rank => { if (!W || W.id !== pid) return; W.rank = rank; drawHead(); drawStrip(); drawYou(); drawList(false); }).then(() => ensureFit());
+    }
   });
   document.addEventListener('keydown', e => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (J) {
       if (e.key === 'Escape') { e.preventDefault(); closeJump(); return; }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveJump(e.key === 'ArrowDown' ? 1 : -1); return; }
-      if (e.key === 'Enter' && J.items.length) { e.preventDefault(); const p = J.items[J.sel]; closeJump(); location.hash = href(p.id); return; }
+      if (e.key === 'Enter' && J.items.length) { e.preventDefault(); const p = J.items[J.sel]; closeJump(); S.listOn = false; location.hash = href(p.id); return; }
       if (e.key === 'Tab') { e.preventDefault(); $('j-q').focus(); }
       return;
     }
@@ -1241,25 +1545,31 @@
     const over = e.target.closest ? e.target.closest('[data-term]') : null, term = over ? over.dataset.term : null;
     $$(map, '.map__hit').forEach(h => h.classList.toggle('dim', term !== null && h.dataset.term !== term));
   });
-  // A file dragged anywhere over the page: drop it on one half to add it as a resume, on the other as a project.
+  // A file dragged over the page: on the add page it is read as what that page adds; anywhere else,
+  // drop it on one half to read it as a resume, on the other as a project description.
   let dragDepth = 0;
   const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
   function showVeil() {
     const v = $('veil'); if (!v.hidden) return;
     v.hidden = false;
-    v.innerHTML = '<div class="veil__half" data-veil="resume">' + icon('user') + '<b>Drop to add it as a resume</b><span>and see where it would rank in every project’s list</span></div><div class="veil__half" data-veil="project">' + icon('doc') + '<b>Drop to add it as a project description</b><span>and rank the resumes for it</span></div>';
+    if (route.view === 'add') {
+      const res = route.kind === 'resume';
+      v.innerHTML = '<div class="veil__half veil__half--one on" data-veil="' + route.kind + '">' + icon(res ? 'user' : 'doc') + '<b>Drop to read it as ' + (res ? 'a resume' : 'a project description') + '</b><span>Its text is shown for checking before anything is added</span></div>';
+      return;
+    }
+    v.innerHTML = '<div class="veil__half" data-veil="resume">' + icon('user') + '<b>Drop to read it as a resume</b><span>and see where it would rank in every project’s list</span></div><div class="veil__half" data-veil="project">' + icon('doc') + '<b>Drop to read it as a project description</b><span>and rank the resumes for it</span></div>';
   }
   function hideVeil() { dragDepth = 0; $('veil').hidden = true; $('veil').innerHTML = ''; }
   window.addEventListener('dragenter', e => { if (!hasFiles(e) || !S.overview) return; e.preventDefault(); dragDepth++; showVeil(); });
   window.addEventListener('dragover', e => {
     if (!hasFiles(e)) return; e.preventDefault();
     const half = e.target.closest && e.target.closest('[data-veil]');
-    $$($('veil'), '.veil__half').forEach(h => h.classList.toggle('on', h === half));
+    if (route.view !== 'add') $$($('veil'), '.veil__half').forEach(h => h.classList.toggle('on', h === half));
   });
   window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) hideVeil(); });
   window.addEventListener('drop', e => {
     if (!hasFiles(e)) return; e.preventDefault();
-    const half = e.target.closest && e.target.closest('[data-veil]'), kind = half ? half.dataset.veil : route.view === 'add' ? route.kind : 'resume';
+    const half = e.target.closest && e.target.closest('[data-veil]'), kind = route.view === 'add' ? route.kind : half ? half.dataset.veil : 'resume';
     hideVeil();
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) takeFile(f, kind);
@@ -1282,6 +1592,8 @@
         if (!s.ready) { setTimeout(wait, 400); return; }
         return Promise.all([api('overview'), api('projects'), checkMine()]).then(got => {
           S.overview = got[0]; setProjects(got[1]);
+          // Offer only the kinds of file this server can read.
+          $('file').accept = '.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document' + (S.overview.pdf ? ',.pdf,application/pdf' : '');
           route = { view: null }; render();
           ensureFit();
         });
