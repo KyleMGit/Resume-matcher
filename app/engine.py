@@ -42,7 +42,10 @@ MODES = ('allow_unknown', 'strict', 'lenient')
 DISPLAY_CACHE = Path(__file__).resolve().parent / 'cache' / 'display.json'
 # Hand grades for a few projects, {project: {resume id: 3, 1 or 0}}. Not in Git; it travels with the data bundle.
 GRADES_CACHE = Path(__file__).resolve().parent / 'cache' / 'grades.json'
-WS = re.compile(r'\s+')
+# The passage vectors of every resume a list can show, made ahead by app.build_pieces so that a small host
+# need not encode them on request (about 15 processor-seconds a resume). Without the files they are encoded live.
+PIECES_INDEX, PIECES_VECTORS = (Path(__file__).resolve().parent / 'cache' / name for name in ('pieces.json', 'pieces.npy'))
+WS =re.compile(r'\s+')
 HEADING = re.compile(
     r'^(?:PROJECT SUMMARY|PROJECT NARRATIVE|ABSTRACT|DESCRIPTION)'
     r'(?:[ \t]*\(provided by applicant\)[ \t]*:?|[ \t]*(?::|\x0d?\n|$))', re.I)
@@ -671,6 +674,27 @@ class Engine:
             out['timing'] = dict(tried['timing'], fit_ms=round((perf_counter() - started) * 1000))
             return out
 
+    def encode_pieces(self, text, spans):
+        """One vector for each passage of a resume."""
+        if not spans:
+            return np.zeros((0, 768), dtype=np.float32)
+        return self.encoder.encode([PLACEHOLDER.sub(' ', text[a:b]).strip() or '.' for a, b in spans], is_query=False)
+
+    def _stored_pieces(self, resume_id, text, count):
+        """The passage vectors made ahead for a stored resume, or None where there are none for this text."""
+        if not hasattr(self, 'stored_pieces'):
+            self.stored_pieces = None
+            if PIECES_INDEX.is_file() and PIECES_VECTORS.is_file():
+                self.stored_pieces = (json.loads(PIECES_INDEX.read_text(encoding='utf-8')), np.load(PIECES_VECTORS, mmap_mode='r'))
+        if self.stored_pieces is None:
+            return None
+        index, vectors = self.stored_pieces
+        at = index.get(str(resume_id))
+        # [first row, passages, length of the text they were cut from]: anything else and the text has changed.
+        if not at or at[1] != count or at[2] != len(text) or at[0] + count > len(vectors):
+            return None
+        return np.array(vectors[at[0]:at[0] + count], dtype=np.float32)
+
     def passages(self, resume_id, subject_id, top=3):
         """The passages of one resume closest in meaning to a project when each is read on its own.
         The score itself compares the whole resume; this only shows where the likeness is strongest."""
@@ -685,8 +709,9 @@ class Engine:
             held = self.pieces.get(resume_id)
             if held is None:
                 spans = passage_spans(text)
-                vectors = self.encoder.encode([PLACEHOLDER.sub(' ', text[a:b]).strip() or '.' for a, b in spans], is_query=False) \
-                    if spans else np.zeros((0, 768), dtype=np.float32)
+                vectors = None if pasted else self._stored_pieces(resume_id, text, len(spans))
+                if vectors is None:
+                    vectors = self.encode_pieces(text, spans)
                 while len(self.pieces) >= MAX_PIECES:
                     self.pieces.pop(next(iter(self.pieces)))
                 held = self.pieces[resume_id] = (spans, vectors)
