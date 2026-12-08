@@ -11,10 +11,13 @@ It needs RM_PASSWORD (12 characters or more) and RM_HOSTS (the host names it may
 as, comma separated), and refuses to start without them. See app/DEPLOY.md.
 """
 import argparse
+import base64
 import hmac
+import importlib.util
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
@@ -42,26 +45,50 @@ FAILURES = []                    # times of recent wrong passwords, across all v
 MAX_FAILURES, FAILURE_WINDOW = 10, 5 * 60
 GUARD = threading.Lock()
 MAX_MATCHES = 200                # pasted descriptions kept by a hosted server
+HOLDER = re.compile(r'[A-Za-z0-9_-]{8,64}')   # the shape of a browser's holder token
+STARTED = secrets.token_hex(4)   # names this run of the server; pasted items do not outlive it
 
 LOGIN_PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Resume Matcher</title>
 <style>
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f6f8; color: #111827; font: 15px/1.5 system-ui, sans-serif; }
-form { display: grid; gap: 14px; width: min(340px, calc(100vw - 48px)); padding: 28px; border: 1px solid #e2e5ea; border-radius: 12px; background: #fff; }
-h1 { margin: 0; font-size: 20px; } p { margin: 0; color: #5b6472; font-size: 14px; } p.err { color: #a32a22; }
-input { height: 40px; padding: 0 12px; border: 1px solid #d9dde4; border-radius: 8px; font: inherit; }
-button { height: 40px; border: 0; border-radius: 8px; background: #111827; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+/*font*/
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0; min-height: 100vh; background: #fff; color: #2b323c; font: 400 16px/1.5 "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 668px; margin: 0 auto; padding: 18vh 24px 72px; }
+h1 { display: flex; align-items: center; gap: 14px; margin: 0; color: #12161c; font-size: 38px; font-weight: 600; line-height: 1.12; letter-spacing: -0.028em; }
+h1 span { display: flex; flex: none; gap: 3px; width: 34px; height: 19px; } h1 i { flex: 1 1 0; background: #2563eb; } h1 i + i { flex-grow: 3; background: #dd5a06; }
+p { margin: 14px 0 0; font-size: 18px; color: #5b6370; }
+form { margin-top: 30px; padding-top: 24px; border-top: 1px solid #e4e7eb; }
+p.err { max-width: 460px; margin: 0 0 18px; padding: 12px 14px 12px 42px; border-radius: 6px; background: #fdeeec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b42318' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") 14px 15px / 16px 16px no-repeat; color: #5c1a12; font-size: 16px; }
+label { display: block; margin-bottom: 6px; color: #12161c; font-size: 14px; font-weight: 600; }
+div { display: flex; gap: 10px; max-width: 460px; }
+input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #cfd4da; border-radius: 6px; background: #fff; color: #12161c; font: inherit; }
+button { flex: none; height: 44px; padding: 0 20px; border: 1px solid #12161c; border-radius: 6px; background: #12161c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #2b323c; border-color: #2b323c; }
 :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-</style></head><body>
+@media (max-width: 520px) { main { padding-top: 56px; } h1 { font-size: 30px; gap: 11px; } h1 span { width: 27px; height: 15px; } div { display: grid; max-width: none; } }
+</style></head><body><main>
+<h1><span aria-hidden="true"><i></i><i></i></span>Resume Matcher</h1>
+<p>Ranks resumes against Pitt’s NIH research projects and shows why each one ranked where it did.</p>
 <form method="post" action="/login">
-<h1>Resume Matcher</h1>
-<p>A private course demo. Enter the password you were given.</p>
 <!--note-->
-<label for="p" style="font-size:14px;font-weight:600">Password</label>
-<input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
-<button type="submit">Sign in</button>
-</form></body></html>"""
+<label for="p">Password for the class demo</label>
+<div><input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
+<button type="submit">Sign in</button></div>
+</form></main></body></html>"""
+
+
+def login_font():
+    """The app's typeface, carried inside the sign-in page: before sign-in no other file is served."""
+    if not hasattr(login_font, 'css'):
+        try:
+            data = base64.b64encode((STATIC / 'fonts' / 'hanken-grotesk-latin-wght-normal.woff2').read_bytes()).decode('ascii')
+            login_font.css = '@font-face { font-family: "Hanken Grotesk"; src: url(data:font/woff2;base64,' + data + ') format("woff2"); font-weight: 100 900; }'
+        except OSError:
+            login_font.css = ''
+    return login_font.css
 
 
 def load():
@@ -115,7 +142,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def send_json(self, body, status=200):
-        self.send_body(json.dumps(body).encode('utf-8'), 'application/json; charset=utf-8', status)
+        # Every answer names this run of the server, so an open page can tell that it was restarted
+        # (and so holds nothing the page added) without being reloaded.
+        self.send_body(json.dumps(body).encode('utf-8'), 'application/json; charset=utf-8', status, extra=(('X-Started', STARTED),))
 
     def redirect(self, where, extra=()):
         self.send_response(303)
@@ -158,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
             return bool(token) and token in SESSIONS
 
     def login_page(self, note='', status=200):
-        page = LOGIN_PAGE.replace('<!--note-->', f'<p class="err" role="alert">{note}</p>' if note else '')
+        page = LOGIN_PAGE.replace('<!--note-->', f'<p class="err" role="alert">{note}</p>' if note else '').replace('/*font*/', login_font())
         self.send_body(page.encode('utf-8'), 'text/html; charset=utf-8', status)
 
     def sign_in(self):
@@ -195,11 +224,18 @@ class Handler(BaseHTTPRequestHandler):
         if not READY.is_set():
             return self.send_json({'error': 'Still loading the index and vectors.', 'loading': True}, 503)
         get = lambda key, default=None: q.get(key, [default])[0]
+        # The browser's own random token, kept in its local storage. It says who holds a pasted item, so
+        # that one person's Remove leaves the copy another person added. It is not a sign-in and grants nothing.
+        holder = str((body or {}).get('holder') or get('holder') or '')
+        holder = holder if HOLDER.fullmatch(holder) else ''
         try:
             if name == 'overview':
-                return self.send_json(dict(ENGINE.overview(), hosted=HOSTED))
+                # pdf: whether this copy can read PDF uploads, so the page offers only what it reads.
+                return self.send_json(dict(ENGINE.overview(), hosted=HOSTED, pdf=importlib.util.find_spec('pypdf') is not None))
             if name == 'projects':
                 return self.send_json(ENGINE.list_projects())
+            if name == 'find':                              # the projects a typed query means, with the asker's own pasted ones
+                return self.send_json(ENGINE.find(get('q', ''), [i for i in (get('mine') or '').split(',') if i][:60]))
             if name == 'subject':
                 return self.send_json(ENGINE.subject(get('id')))
             if name == 'rank':
@@ -207,13 +243,13 @@ class Handler(BaseHTTPRequestHandler):
                                                   get('mode', 'allow_unknown'), float(get('w', 0.25)), get('include'), get('extra')))
             if name == 'fit':
                 return self.send_json(ENGINE.fit(get('id'), max(1, min(50, int(get('top', 5)))),
-                                                 get('mode', 'allow_unknown'), float(get('w', 0.25))))
+                                                 get('mode', 'allow_unknown'), float(get('w', 0.25)), get('all') == '1'))
             if name == 'resume-read' and body is not None:
                 return self.send_json(ENGINE.read_resume(str(body.get('text', ''))))
             if name == 'resume-add' and body is not None:
-                return self.send_json(ENGINE.add_resume(str(body.get('text', ''))))
+                return self.send_json(ENGINE.add_resume(str(body.get('text', '')), holder))
             if name == 'resume-remove' and body is not None:
-                ENGINE.remove_resume(str(body.get('id', '')))
+                ENGINE.remove_resume(str(body.get('id', '')), holder)
                 return self.send_json({})
             if name == 'resume':
                 return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
@@ -222,15 +258,15 @@ class Handler(BaseHTTPRequestHandler):
             if name == 'extract' and body is not None:      # an uploaded file's text; nothing is kept
                 return self.send_json(files.read(str(body.get('name', '')), str(body.get('data', ''))))
             if name == 'mine':                              # which pasted items this server still holds
-                return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i]))
+                return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i], holder))
             if name == 'match' and body is not None:
                 if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
                     return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)
-                return self.send_json(ENGINE.add_match(str(body.get('text', ''))))
+                return self.send_json(ENGINE.add_match(str(body.get('text', '')), holder))
             if name == 'read' and body is not None:
                 return self.send_json(ENGINE.read(str(body.get('text', ''))))
             if name == 'match-remove' and body is not None:
-                ENGINE.remove_match(str(body.get('id', '')))
+                ENGINE.remove_match(str(body.get('id', '')), holder)
                 return self.send_json({})
         except NotFound:
             return self.send_json({'error': 'Not found.', 'missing': True}, 404)

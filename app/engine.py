@@ -36,6 +36,8 @@ from Search.HybridRetrievalModel import normalize
 from Search.ModelFiles import MODEL_ID
 from Search.ResumeEncoder import ResumeEncoder
 
+from app.finder import Finder
+
 MODES = ('allow_unknown', 'strict', 'lenient')
 DISPLAY_CACHE = Path(__file__).resolve().parent / 'cache' / 'display.json'
 # Hand grades for a few projects, {project: {resume id: 3, 1 or 0}}. Not in Git; it travels with the data bundle.
@@ -48,7 +50,7 @@ HEADING = re.compile(
 # that is neither a word character nor one of its segment boundaries.
 GAP = r'(?:[^\w\r\n.,;:!?|()\[\]{}–—]|_)+'
 SPACES, BLANK_LINES = re.compile(r'[ \t]+'), re.compile(r'\n{3,}')
-MAX_TRIED = 40                   # pasted resumes held in memory; the oldest is dropped first
+MAX_TRIED = 400                  # pasted resumes held in memory (a few kB each), enough for a room of people; past that the oldest is dropped
 MAX_PIECES = 200                 # resumes whose passages have been encoded, held in memory
 PIECE_WORDS = 45                 # a passage is about this many words
 DISCOUNTS = [math.log2(rank + 1) for rank in range(1, 6)]
@@ -157,10 +159,15 @@ class Engine:
             display = json.loads(DISPLAY_CACHE.read_text(encoding='utf-8'))
         self.display = display
         self.projects = {}
+        self.finder = Finder()       # what the find box and the All projects filter search
         for project_id, record in store.iter_projects():
             gate = record.get('hard_layer', {})
             meta = record.get('meta', {})
             shown = display.get(project_id, {})
+            described = shown.get('abstract') or record['abstract'] or ''
+            terms = record['terms'] if isinstance(record['terms'], (list, tuple)) else [str(record['terms'] or '')]
+            self.finder.add(project_id, shown.get('title') or record['title'], (meta.get('org_dept') or '').title(),
+                            meta.get('agency') or '', described, [str(t) for t in terms])
             self.projects[project_id] = {
                 'id': project_id,
                 'title': shown.get('title') or record['title'],
@@ -171,10 +178,12 @@ class Engine:
                 'computational': self.project_gate.passes(gate),
                 'terms': len(normalize_terms(record['terms'], self.normalizer)),
             }
+        self.finder.ready()
         self.grades = json.loads(GRADES_CACHE.read_text(encoding='utf-8')) if GRADES_CACHE.is_file() else {}
-        self.pieces = {}             # resume id -> (passage spans, their vectors), filled by passages()
+        self.pieces = {}            # resume id -> (passage spans, their vectors), filled by passages()
         self.matches = {}
         self.tried = {}              # pasted resumes, by id
+        self.holders = {}            # pasted item id -> the tokens of the browsers that hold it
         self.tables = None           # built once by _tables()
         self.agreement = None        # worked out once by encoder_agreement()
 
@@ -203,6 +212,13 @@ class Engine:
     def list_projects(self):
         with self.lock:
             return list(self.projects.values()) + [self._match_row(m) for m in self.matches.values()]
+
+    def find(self, q, mine=()):
+        """The projects a typed query means (see finder.py). mine: the ids of the asker's own pasted
+        descriptions, the only pasted ones searched."""
+        with self.lock:
+            pasted = [(m['id'], m['title'], m['abstract'], m['terms']) for m in (self.matches.get(i) for i in mine) if m]
+        return self.finder.find(q or '', pasted)
 
     def _match_row(self, match):
         return {'id': match['id'], 'title': match['title'], 'dept': '', 'agency': '', 'year': None,
@@ -246,7 +262,22 @@ class Engine:
                 'has_vector': s['vector'] is not None,
             }
 
-    def add_match(self, text):
+    # Who holds a pasted item. Its id comes from its text, so two people who paste the same text
+    # (the form offers everyone the same examples) share one copy. Each browser sends a token of its
+    # own; the copy is dropped only when the last browser holding it removes it.
+    def _hold(self, item_id, holder):
+        self.holders.setdefault(item_id, set()).add(holder or '')
+
+    def _release(self, item_id, holder):
+        """True when nobody holds the item any longer."""
+        held = self.holders.get(item_id, set())
+        held.discard(holder or '')
+        if held:
+            return False
+        self.holders.pop(item_id, None)
+        return True
+
+    def add_match(self, text, holder=None):
         """Read a pasted description the way a stored project was read."""
         cleaned = clean_text(text)
         if not cleaned:
@@ -255,6 +286,7 @@ class Engine:
         # still points at it after the server restarts and the text is pasted again.
         match_id = 'm-' + hashlib.sha256(cleaned.encode('utf-8')).hexdigest()[:10]
         with self.lock:
+            self._hold(match_id, holder)
             if match_id in self.matches:
                 known = self.matches[match_id]
                 return {'id': match_id, **known['timing'], 'computational': known['gate']['computational'],
@@ -292,9 +324,10 @@ class Engine:
             return {'computational': gate['computational'], 'signals': gate['signals'],
                     'evidence': gate.get('evidence', {}), 'terms': terms, 'usable': usable}
 
-    def remove_match(self, match_id):
+    def remove_match(self, match_id, holder=None):
         with self.lock:
-            self.matches.pop(match_id, None)
+            if self._release(match_id, holder):
+                self.matches.pop(match_id, None)
 
     # --------------------------------------------------------------------- ranking
     def _lexical(self, terms, pool):
@@ -484,13 +517,14 @@ class Engine:
             found, length = self.matcher.scan(cleaned)
             return self._reading(GateRules.assess_resume(cleaned), set(found), length, removed)
 
-    def add_resume(self, text):
+    def add_resume(self, text, holder=None):
         """Read a pasted resume the way a stored one was read, and encode it. Held in memory only."""
         cleaned, removed = clean_resume(text)
         if not cleaned:
             raise ValueError('The resume is empty.')
         resume_id = 'r-' + hashlib.sha256(cleaned.encode('utf-8')).hexdigest()[:10]
         with self.lock:
+            self._hold(resume_id, holder)
             if resume_id not in self.tried:
                 started = perf_counter()
                 found, length = self.matcher.scan(cleaned)
@@ -504,6 +538,7 @@ class Engine:
                 vector = self.encoder.encode([PLACEHOLDER.sub(' ', cleaned).strip()], is_query=False)[0]
                 encode_ms = (perf_counter() - started) * 1000
                 while len(self.tried) >= MAX_TRIED:
+                    self.holders.pop(next(iter(self.tried)), None)
                     self.tried.pop(next(iter(self.tried)))
                 self.tried[resume_id] = {
                     'id': resume_id, 'text': cleaned, 'tf': tf, 'length': length, 'vector': vector,
@@ -512,16 +547,21 @@ class Engine:
                 }
             return {'id': resume_id}
 
-    def remove_resume(self, resume_id):
+    def remove_resume(self, resume_id, holder=None):
         with self.lock:
-            self.tried.pop(resume_id, None)
+            if self._release(resume_id, holder):
+                self.tried.pop(resume_id, None)
 
-    def mine(self, ids):
+    def mine(self, ids, holder=None):
         """Which of these pasted resumes and descriptions are still held, with enough to list them.
-        A browser keeps the ids of what it added; after a restart the server holds none of them."""
+        A browser keeps the ids of what it added; after a restart the server holds none of them.
+        A browser that lists an item the server holds is counted among its holders: it has the text,
+        and may have added it before another browser put the same text back after a restart."""
         with self.lock:
             held = []
             for item in ids[:60]:
+                if holder and (item in self.tried or item in self.matches):
+                    self._hold(item, holder)
                 if item in self.tried:
                     tried = self.tried[item]
                     assessment = tried['assessment']
@@ -555,9 +595,10 @@ class Engine:
                 self.tables = {'projects': projects, 'terms': terms, 'exact': exact, 'meaning': meaning, 'masks': masks}
         return self.tables
 
-    def fit(self, resume_id, top=5, mode='allow_unknown', weight=0.25):
+    def fit(self, resume_id, top=5, mode='allow_unknown', weight=0.25, every=False):
         """Where a pasted resume would rank in every computational project's list, best first.
-        The arithmetic is _blend()'s, done for all projects at once; app/check.py compares the two."""
+        The arithmetic is _blend()'s, done for all projects at once; app/check.py compares the two.
+        every adds its rank in each list it is in, by project id, for the interface's navigation."""
         if mode not in MODES:
             raise ValueError('Unknown degree setting.')
         if not 0 <= weight <= 1:
@@ -611,6 +652,8 @@ class Engine:
                     'found': len(usable), 'top_terms': [w['term'] for w in self._weigh(usable, resume_id)[:3]],
                 })
             ranks = rank[mine_listed]
+            if every:
+                out['ranks'] = {tables['projects'][i]: int(rank[i]) for i in range(len(rank)) if mine_listed[i]}
             close = mine_meaning[~np.isnan(mine_meaning)]
             out['best_cosine'] = float(close.max()) if close.size else None
             out['sky'] = sorted(int(r) for r in ranks)
