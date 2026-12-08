@@ -7,7 +7,6 @@ A four-minute live demo for slide 13 ("Dr. Rivera has an NIH-funded study at Pit
 - **Use a machine whose encoder matches the stored vectors.** The window that starts the app prints `Encoder against the stored vectors on this machine`. It must read about 0.99. It does on Ben's Windows laptop and on this Mac through `.venv-x86` (see `SETUP.md`). On an Apple-silicon Python it reads about 0.8, beat 6 then shows wrong ranks, and the New match page says so.
 - Restart the app so it holds no pasted text. Use a private browser window so the shortlist is empty and the settings are the defaults (Show 5, Include, 25 / 75).
 - Window at least 1440 wide. Keep `#/p/5U24TR004111-04` open in a second tab in case the search misbehaves.
-- **Presenter mode.** Open the app with `?demo` on the address (`http://127.0.0.1:8765/?demo`). The sidebar goes, a bar along the bottom names the beat and the rubric line, and the right arrow (or Page Down on a clicker) plays the beats below as 17 steps by pressing the page's own controls; the left arrow goes back. You can still click anything yourself between steps. Checked through all 17 steps on 2026-12-07.
 - The grades and nDCG figures in beats 3 and 4 appear only where `app/cache/grades.json` is present (it is on this Mac and travels in an image deployed from this Mac; it is not yet in the data bundle, so the Windows laptop lacks it).
 
 ## The beats

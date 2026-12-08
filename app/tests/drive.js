@@ -122,10 +122,6 @@ const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + na
   ok('the closest passages are shown', await until('document.querySelectorAll(".near__row").length === 3', 30000));
   await click('#s-vs'); ok('two resumes open side by side', await until('document.querySelectorAll(".vs__col").length === 2 && /ranks above/.test(document.querySelector("#pane-sheet h2").textContent)'));
   await go(E + '/compare'); ok('the three rankers are compared', await until('document.querySelectorAll(".cmp__col").length === 3 && document.querySelectorAll("#cmp-lines path").length > 0'));
-  await send('Page.navigate', { url: BASE + '&demo#/' }); await until('document.getElementById("demo") && document.querySelectorAll(".ledger tbody tr").length');
-  await key('ArrowRight'); await sleep(400); await key('ArrowRight'); await sleep(700); await key('ArrowRight');
-  ok('presenter mode steps through the demo', await until('location.hash === "#/p/5U24TR004111-04" && /3 \\/ 17/.test(document.querySelector(".demo__n").textContent) && document.querySelectorAll(".cand").length === 5'));
-  await send('Page.navigate', { url: BASE + '#/' }); await until('document.querySelectorAll(".ledger tbody tr").length');
   await go('#/p/does-not-exist'); ok('missing project page', await until('/Project not found/.test(document.getElementById("stage").textContent)'));
   await go('#/how'); ok('how it ranks', await until('document.querySelectorAll(".hstep").length === 5 && document.querySelectorAll(".nbar").length === 5'));
   await go('#/'); await until('document.querySelectorAll(".ledger").length === 2'); await shot('projects');

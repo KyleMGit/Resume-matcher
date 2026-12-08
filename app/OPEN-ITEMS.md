@@ -119,7 +119,7 @@ New ideas, built as the same draft:
 - [x] **Show the hand grades.** Each row of a graded project shows 3, 1 or 0 and the list shows its nDCG@5, updating with the mix. Needs `app/cache/grades.json`.
 - [x] **Explain the meaning score.** Built by passage (about 45 words) rather than by sentence: the three closest passages, each with its cosine, and a note that the score itself reads the whole resume.
 - [x] **Three rankers side by side.** `#/p/<id>/compare`, top 8 of each, lines joining the same resume.
-- [x] **Presenter mode.** `?demo`: no sidebar, arrow keys step through 17 steps. The type is not larger; zoom the browser instead.
+- **Presenter mode.** Built (`?demo`, arrow keys stepping through 17 steps), then removed the same day: Ben found it odd and the demo is given in the ordinary view.
 - [x] **A skyline for a pasted resume.** Its rank in every list as one drawing, best first, with a line naming the institutes where it places most often. Not grouped by institute.
 - [x] **"What would move it up."** Shown when a pasted resume is open inside a project.
 - [x] **Compare two resumes.** "Compare with 2nd" on an open resume; `#/p/<id>/r/<a>/vs/<b>`.

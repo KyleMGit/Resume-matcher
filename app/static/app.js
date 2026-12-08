@@ -461,7 +461,7 @@
     if (rid && from && ranks[from]) dy = ranks[rid].rank > ranks[from].rank ? 16 : -16; else dx = rid ? 16 : -16;
     W.rid = rid || null; drawSpread();
     // With a resume open the page head shrinks to one line, so the resume has the room.
-    $('work').classList.toggle('work--open', !!rid || DEMO);      // presenter mode keeps it short throughout
+    $('work').classList.toggle('work--open', !!rid);
     all($('cands'), '.cand').forEach(function (el) { if (el.dataset.id === rid) el.setAttribute('data-on', ''); else el.removeAttribute('data-on'); });
     var lit = $('cands').querySelector('.cand[data-on]'); if (lit) lit.scrollIntoView({ block: 'nearest' });
     var draw = function (html) { return function () { panes.innerHTML = html; inks(panes); $('reader').scrollTop = 0; if (rid && !instant) $('pane-sheet').focus({ preventScroll: true }); if (rid && matchMedia('(max-width: 860px)').matches) $('reader').scrollIntoView({ block: 'start' }); }; };
@@ -821,7 +821,7 @@
       var a = $('adjust'), which = t.dataset.adjust, main = document.querySelector('.run__adj');
       a.hidden = which ? false : !a.hidden; if (main) main.setAttribute('aria-expanded', !a.hidden);
       if (!a.hidden) { all(a, '.slant').forEach(function (el) { el.setAttribute('data-still', ''); }); inks(a); }
-      if (which && e.isTrusted) { var on = a.querySelector('[data-slant="' + which + '"] [aria-checked="true"]'); if (on) on.focus(); }
+      if (which) { var on = a.querySelector('[data-slant="' + which + '"] [aria-checked="true"]'); if (on) on.focus(); }
       return;
     }
     if (t.dataset.fittext !== undefined) { showFitText(t); return; }
@@ -879,74 +879,6 @@
   });
   window.addEventListener('hashchange', render);
   window.addEventListener('resize', function () { all(document, '.slant').forEach(function (el) { el.setAttribute('data-still', ''); }); inks(document); drawLinks(); });
-
-  /* ---------- presenter mode: add ?demo to the address ---------- */
-  // The beats of app/DEMO.md as steps. Right arrow or Page Down goes on, Left arrow or Page Up goes back.
-  // Each step presses the page's own controls, so what the audience sees is the app, not a recording.
-  var DEMO = /[?&]demo\b/.test(location.search), demoAt = -1, demoRun = 0, demoFit = null;
-  var D_PROJECT = '5U24TR004111-04', D_RESUME = '26585242', D_SECOND = '5R01NS098023-09';
-  var go = function (hash) { return function (first) { if (first && location.hash !== hash) { location.hash = hash; return 'wait'; } return true; }; };
-  var press = function (sel) { return function () { var el = document.querySelector(sel); if (!el) return false; if (el.getAttribute('aria-checked') !== 'true' && !el.disabled) el.click(); return !el.disabled; }; };
-  var settings = function (w, mode) { return function () {
-    if (S.prefs.w === w && S.prefs.mode === mode && S.prefs.top === 5) return true;
-    if (W && W.rank && $('adjust')) { [['w', w], ['mode', mode], ['top', 5]].forEach(function (p) { var el = document.querySelector('[data-slant="' + p[0] + '"] [data-v="' + p[1] + '"]'); if (el && el.getAttribute('aria-checked') !== 'true') el.click(); }); return true; }
-    S.prefs.w = w; S.prefs.mode = mode; S.prefs.top = 5; store('rm.prefs', S.prefs); return true;
-  }; };
-  var normal = settings(0.25, 'allow_unknown'), mixes = press('[data-adjust="w"]');
-  var STEPS = [
-    [1, 'Use case', 'Pitt has 2,242 NIH projects. About half name computing work; a researcher starts from their own.', [normal, go('#/')]],
-    [1, 'Use case', 'The other half are stopped at the first gate: nothing is ranked for them.', [go('#/'), press('[data-slant="scope"] [data-v="none"]')]],
-    [2, 'Inputs to outputs', 'In: the abstract and NIH’s own terms. Out: a ranked list. The five steps run left to right.', [normal, go('#/p/' + D_PROJECT)]],
-    [3, 'Inputs to outputs', 'Every result says why: it passed the degree gate, how close it is in meaning, which terms it holds.', [normal, go('#/p/' + D_PROJECT + '/r/' + D_RESUME)]],
-    [3, 'Inputs to outputs', 'Each term comes with the passage it was found in.', [go('#/p/' + D_PROJECT + '/r/' + D_RESUME), press('#s-doc [data-pick="1"]')]],
-    [3, 'Inputs to outputs', 'Two resumes side by side: why one ranks above the other.', [press('#s-vs')]],
-    [4, 'Steps and processes', 'Exact terms alone. The hand grades of the top five fall.', [go('#/p/' + D_PROJECT), mixes, settings(1, 'allow_unknown')]],
-    [4, 'Steps and processes', 'Meaning alone.', [go('#/p/' + D_PROJECT), mixes, settings(0, 'allow_unknown')]],
-    [4, 'Steps and processes', 'The blend, 25% exact terms and 75% meaning.', [go('#/p/' + D_PROJECT), mixes, normal]],
-    [4, 'Steps and processes', 'Leave out resumes that state no degree: 781 become 351.', [go('#/p/' + D_PROJECT), mixes, settings(0.25, 'strict')]],
-    [4, 'Steps and processes', 'The three rankers on one project, with a line for each resume they share.', [normal, go('#/p/' + D_PROJECT + '/compare')]],
-    [5, 'Main modules, evaluation', 'Five modules, one per step, each naming its file.', [go('#/how'), press('details.hstep:nth-of-type(3) summary')]],
-    [5, 'Main modules, evaluation', 'Across 1,116 projects the blend scored best, with the limits listed here.', [go('#/how'), function () { var el = $('eval'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return !!el; }, press('#eval details.fine:not([open]) summary')]],
-    [6, 'Use case, next steps', 'The same five steps the other way: paste a CV. This one is invented.', [normal, go('#/new/resume'), press('.use[data-eg="0"]')]],
-    // The pasted resume's id is kept once it is known, so these two steps also work when stepping back.
-    [6, 'Use case, next steps', 'It is placed in every project’s list at once.', [function (first) { return demoFit ? go('#/fit/' + demoFit)(first) : press('#n-go')(); }, function () { var m = /^#\/fit\/(r-[0-9a-f]+)/.exec(location.hash); if (m) demoFit = m[1]; return !!m; }]],
-    [6, 'Use case, next steps', 'And it opens inside one project’s list, with the same reasons.', [function (first) { return demoFit ? go('#/p/' + D_SECOND + '/r/' + demoFit)(first) : true; }]],
-    [6, 'Use case, next steps', 'A degree outside computing is stopped at the degree gate.', [go('#/new/resume'), press('.use[data-eg="2"]'), press('#n-go')]]
-  ];
-  function demoBar() {
-    var bar = $('demo'); if (!bar) return;
-    var s = STEPS[demoAt];
-    bar.innerHTML = '<button type="button" class="demo__go" data-demo="-1" aria-label="Back"' + (demoAt > 0 ? '' : ' disabled') + '>' + svg('back') + '</button>' +
-      (s ? '<span class="demo__beat"><b>Beat ' + s[0] + '</b>' + esc(s[1]) + '</span><span class="demo__say">' + esc(s[2]) + '</span>' : '<span class="demo__say">Presenter mode. Press the right arrow to start, the left arrow to go back.</span>') +
-      '<span class="demo__n num">' + (demoAt + 1) + ' / ' + STEPS.length + '</span><button type="button" class="demo__go demo__go--next" data-demo="1" aria-label="Next"' + (demoAt < STEPS.length - 1 ? '' : ' disabled') + '>' + svg('back') + '</button>';
-  }
-  function demoStep(by) {
-    var to = Math.max(0, Math.min(STEPS.length - 1, demoAt + by)); if (to === demoAt) return;
-    demoAt = to; demoBar();
-    // Do the step's actions in order; each is tried until the page is ready for it.
-    var acts = STEPS[to][3], mine = ++demoRun, i = 0, tries = 0, first = true;
-    (function next() {
-      if (mine !== demoRun) return;
-      // A step leaves no text box focused, or the arrow keys would move its cursor instead of the demo.
-      if (i >= acts.length) { var box = document.activeElement; if (box && /^(INPUT|TEXTAREA)$/.test(box.tagName)) box.blur(); return; }
-      var done = acts[i](first);
-      if (done === 'wait') { first = false; setTimeout(next, 450); return; }      // a new page is being drawn
-      if (done || ++tries > 60) { i++; tries = 0; first = true; setTimeout(next, done ? 120 : 0); } else { first = false; setTimeout(next, 100); }
-    })();
-  }
-  if (DEMO) {
-    document.documentElement.classList.add('presenting');
-    document.body.insertAdjacentHTML('beforeend', '<div class="demo" id="demo" role="region" aria-label="Presenter steps"></div>');
-    demoBar();
-    document.addEventListener('click', function (e) { var b = e.target.closest('[data-demo]'); if (b) demoStep(Number(b.dataset.demo)); });
-    document.addEventListener('keydown', function (e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Page Down and Page Up (a presentation clicker) always step; the arrows do unless someone is typing.
-      var typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
-      var by = e.key === 'PageDown' || (e.key === 'ArrowRight' && !typing) ? 1 : e.key === 'PageUp' || (e.key === 'ArrowLeft' && !typing) ? -1 : 0;
-      if (by) { e.preventDefault(); e.stopPropagation(); demoStep(by); }
-    }, true);
-  }
 
   /* ---------- start ---------- */
   function boot() {
