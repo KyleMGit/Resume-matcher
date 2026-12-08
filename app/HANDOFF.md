@@ -72,20 +72,20 @@ Done and verified (119 checks pass, rankings identical to Kyle's model):
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `767e0e3` on 2026-12-07. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the sign-in and the data routes answer 401. Nobody has yet walked it in a browser past the sign-in. Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
+- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `f9fad3b` (the cut-down interface) on 2026-12-08. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the new sign-in page and the data routes answer 401. Nobody has yet walked the new interface on the live site past the sign-in: the content policy applies only there, and it already makes the sign-in page fall back to the system typeface (`OPEN-ITEMS.md`, section 7). Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
 - Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
 ## Open decisions (Ben's)
 
 1. **Resume layout.** Settled 2026-12-07: side by side. The switch and the other two layouts are removed from `app.js`; their styles (`.stack`, `.readr`, `.opts`) are still in `app.css`, unused.
-2. **Go live.** Plan: domain from Cloudflare Registrar (about $11.17 a year), host on Fly.io (1 GB shared machine, $6.70 a month, less a $5 monthly allowance). Ben has not yet bought the domain or run `fly auth login`. Then: `fly launch` with `app/Dockerfile`, set `RM_PASSWORD` and `RM_HOSTS` as secrets, one machine only, add the DNS record. Vercel was considered and rejected (no long-running server, size limits).
+2. **Go live.** Done on Fly.io at the address above (1 GB shared machine, one only). A domain of its own (Cloudflare Registrar, about $11.17 a year) was planned and has not been bought; it would need the DNS record and its name added to `RM_HOSTS`. Vercel was considered and rejected (no long-running server, size limits).
 3. **Slide mismatches to settle with the team:** the slide says scores are normalised as score / max, but `HybridRetrievalModel.normalize` is min-max for cosine (BM25 is from zero); the slide's "39 of 40 degree matches correct" is not shown in the app; New match offers uses ("fill a role", "find a collaborator") beyond the slides' SCI-students-to-Pitt-research use case.
 
 ## Next work Ben has asked about
 
-- **Try a resume live.** Built 2026-12-07 as a full rough draft; Ben has not yet looked at it. Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), and a pasted resume cannot be kept on the shortlist.
-- **Interactive UI session.** Ben wants to iterate together: he clicks around and reports what is off. Start by asking whether the "Why" block answers his question and which layout he prefers.
+- **Try a resume live.** Shipped with the cut-down interface, which Ben approved on 2026-12-08 ("This looks a lot better"). Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), a pasted resume cannot be kept on the shortlist, and PDF upload waits on `pypdf`.
+- **Open from the 2026-12-08 pass:** whether to allow the embedded typeface on the sign-in page (`font-src 'self' data:` in `guard_headers`), and pushing `ui-frontend`, which Ben has not asked for.
 - **Optional:** per-person shortlists and pasted descriptions in a SQLite file on the host. A database is otherwise not needed at this size.
 
 ## Encoder and processor
