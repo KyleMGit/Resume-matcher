@@ -1,0 +1,18 @@
+Graduate Student Researcher
+
+Summary
+Master's student in information science with two years of experience building data pipelines and machine learning models on clinical data.
+
+Education
+Master of Science, Information Science, University of Pittsburgh, expected 2027
+Bachelor of Science, Computer Science, Penn State University, 2024
+
+Experience
+Research Assistant, Department of Biomedical Informatics, 2025 to present
+Built a natural language processing pipeline that extracts medication mentions from clinical notes in electronic health records. Trained and evaluated deep learning and random forest classifiers in Python. Wrote SQL queries against a clinical research database and automated data management for a longitudinal cohort study.
+
+Data Engineering Intern, regional health system, summer 2024
+Developed reproducible data pipelines and dashboards for patient outcomes. Ran regression analysis and survival analysis on registry data with R.
+
+Skills
+Python, R, SQL, machine learning, natural language processing, data visualization, statistics, Git, Linux

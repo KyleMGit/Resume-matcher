@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from app import files
 from app.engine import Engine, NotFound
 
 STATIC = Path(__file__).resolve().parent / 'static'
@@ -218,6 +219,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ENGINE.resume(get('id'), get('subject'), get('mode', 'allow_unknown')))
             if name == 'passages':
                 return self.send_json(ENGINE.passages(get('id'), get('subject')))
+            if name == 'extract' and body is not None:      # an uploaded file's text; nothing is kept
+                return self.send_json(files.read(str(body.get('name', '')), str(body.get('data', ''))))
+            if name == 'mine':                              # which pasted items this server still holds
+                return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i]))
             if name == 'match' and body is not None:
                 if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
                     return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)
@@ -275,7 +280,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         try:
-            length = min(int(self.headers.get('Content-Length') or 0), 400_000)
+            length = int(self.headers.get('Content-Length') or 0)
+            if url.path == '/api/extract':                  # a file in base64 is a third larger than the file
+                if length > 6_000_000:
+                    return self.send_json({'error': 'That file is too large (4 MB at most).'}, 413)
+            else:
+                length = min(length, 400_000)
             body = json.loads(self.rfile.read(length) or b'{}')
         except ValueError:
             return self.send_json({'error': 'Unreadable request.'}, 400)

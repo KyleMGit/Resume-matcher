@@ -516,6 +516,22 @@ class Engine:
         with self.lock:
             self.tried.pop(resume_id, None)
 
+    def mine(self, ids):
+        """Which of these pasted resumes and descriptions are still held, with enough to list them.
+        A browser keeps the ids of what it added; after a restart the server holds none of them."""
+        with self.lock:
+            held = []
+            for item in ids[:60]:
+                if item in self.tried:
+                    tried = self.tried[item]
+                    assessment = tried['assessment']
+                    held.append({'id': item, 'kind': 'resume', 'words': tried['length'], 'terms': len(tried['tf']),
+                                 'degrees': assessment.get('degree_levels', []), 'fields': assessment.get('stem_fields', []),
+                                 'passes': {mode: ResumeGate(mode).passes(assessment) for mode in MODES}})
+                elif item in self.matches:
+                    held.append(dict(self._match_row(self.matches[item]), kind='project'))
+            return held
+
     def _tables(self):
         """Each eligible resume's two raw scores for each computational project, worked out
         once with the same two calls rank() makes, so fit() can place a pasted resume in

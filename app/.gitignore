@@ -4,3 +4,5 @@ cache/
 tests/edgeprof*/
 tests/**/*.png
 tests/*/
+# Invented files for trying an upload.
+!tests/fixtures/
