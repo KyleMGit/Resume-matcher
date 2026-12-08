@@ -42,7 +42,7 @@ The test scripts need the server running and Node 22+. `drive.js` takes about th
 |---|---|
 | `app/engine.py` | Wraps the gates, BM25, vectors and blend; adds per-part ranks, a live "reading" of pasted text, stable ids for pasted matches. Each added resume or project is held for the browsers that added it (`self.holders`, `_hold`, `_release`) and dropped when its last holder removes it |
 | `app/finder.py` | The find box and the All projects filter (`Finder.find`): searches titles, departments, institutes, grant numbers, NIH terms and descriptions; ignores words of asking, forgives a misspelling, puts a typed phrase first. It does not touch how resumes are scored |
-| `app/files.py` | Reads the text out of an uploaded .txt or .docx file; .pdf only where `pypdf` is installed, which it is not yet |
+| `app/files.py` | Reads the text out of an uploaded .txt or .docx file; .pdf where `pypdf` is installed |
 | `app/server.py` | Standard-library HTTP server. Local mode (127.0.0.1 only) and hosted mode (password, sessions, lockout). Every JSON answer carries `X-Started`, a token for this run of the server, which is how an open page notices a restart. A browser's holder token must match `HOLDER` |
 | `app/static/app.js` | All pages, by hash route. Shell: `api`, `recheck`, `holder`, `drawRail`, `drawBanner`, `parse`, `render`. First screen and Yours: `drawHome`, `drawDesk`. Adding: `drawAdd`, `drawReading`, `drawPlaced`. A project: `drawProject`, `setsHTML`, `yearsHTML`, `drawList`/`rowHTML`, `drawFoot`, `briefHTML`, `showDetail` (an opened resume), `vsHTML` (two resumes), `showCompare` (three rankers). The rest: `drawBrowse` (All projects), `drawJump`/`foundList` (find box), `drawShort`, `drawHow` |
 | `app/static/app.css` | One pass, tokens at the top (colours, the four sizes, two radii), each block headed by a comment saying what it is for |
@@ -72,7 +72,7 @@ Done and verified (119 checks pass, rankings identical to Kyle's model):
 - Hosted mode: tested locally with curl (refusals without a session, sign-in, sign-out, lockout, wrong host, cross-site post).
 
 Not verified:
-- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `f9fad3b` (the cut-down interface) on 2026-12-08. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the new sign-in page and the data routes answer 401. Nobody has yet walked the new interface on the live site past the sign-in: the content policy applies only there, and it already makes the sign-in page fall back to the system typeface (`OPEN-ITEMS.md`, section 7). Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
+- The hosted app is live at `https://resumematcher.fly.dev` (Fly.io app `resumematcher`, one machine in `iad`), deployed from commit `f9fad3b` (the cut-down interface) on 2026-12-08. Its start-up log reads encoder 0.993 against the stored vectors. Without a session the pages redirect to the new sign-in page and the data routes answer 401. Nobody has yet walked the new interface on the live site past the sign-in, where alone the content policy applies. Deploy with `fly deploy --ha=false -a resumematcher`; a machine that has hit its restart limit stays stopped after a deploy and needs `fly machine start <id> -a resumematcher`.
 - Whether the host's processor encodes text like the stored vectors. The start-up log line says; see below.
 - Motion and Firefox rendering have only been judged from Edge screenshots.
 
@@ -84,8 +84,8 @@ Not verified:
 
 ## Next work Ben has asked about
 
-- **Try a resume live.** Shipped with the cut-down interface, which Ben approved on 2026-12-08 ("This looks a lot better"). Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), a pasted resume cannot be kept on the shortlist, and PDF upload waits on `pypdf`.
-- **Open from the 2026-12-08 pass:** whether to allow the embedded typeface on the sign-in page (`font-src 'self' data:` in `guard_headers`), and pushing `ui-frontend`, which Ben has not asked for.
+- **Try a resume live.** Shipped with the cut-down interface, which Ben approved on 2026-12-08 ("This looks a lot better"). Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), a pasted resume cannot be kept on the shortlist. PDF upload works where `pypdf` is installed (this Mac's `.venv-x86` and the hosted image).
+- **Open from the 2026-12-08 pass:** pushing `ui-frontend` (Ben: "not yet").
 - **Optional:** per-person shortlists and pasted descriptions in a SQLite file on the host. A database is otherwise not needed at this size.
 
 ## Encoder and processor

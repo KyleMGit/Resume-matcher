@@ -6,7 +6,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/srv/src RM_HOSTED=1 PORT=8080
 WORKDIR /srv
 
-RUN pip install --no-cache-dir numpy==2.5.5 onnxruntime==1.32.0 tokenizers==0.23.3 nltk==3.10.4 pandas==3.1.2 requests==2.34.2 huggingface_hub==1.33.0
+RUN pip install --no-cache-dir numpy==2.5.5 onnxruntime==1.32.0 tokenizers==0.23.3 nltk==3.10.4 pandas==3.1.2 requests==2.34.2 huggingface_hub==1.33.0 pypdf==7.3.1
 
 COPY src ./src
 COPY app ./app

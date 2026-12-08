@@ -128,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         if HOSTED:
             self.send_header('X-Robots-Tag', 'noindex, nofollow, noarchive')
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
-            self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
 
     def send_body(self, data, content_type, status=200, cache='no-store', extra=()):
         self.send_response(status)
