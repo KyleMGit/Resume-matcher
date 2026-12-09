@@ -6,6 +6,8 @@ How to run it: add `?redact` before the `#` of every address so resume text show
 
 ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 
+Counts are for a browser with nothing added: each resume added in the same browser raises "781 resumes ranked" and "of 2,483" by one. Tabs of one browser share the settings, the shortlist and "Yours".
+
 ## A. Getting in (hosted site only)
 
 | # | Do | Expect |
@@ -82,8 +84,8 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 
 | # | Do | Expect |
 |---|---|---|
-| G1 | On ENACT click the third row. | Within 2 s: "Resume 26585242, 3rd of 781", "graded relevant by hand", and "Why it ranked here" with "Score 0.87": "Meaning", "11th closest of 781 to the project description.", +0.63; "Exact terms", "15 of the project's 114 terms.", +0.24. The resume text shows as x's. |
-| G2 | Click "Show the numbers". | "On these alone 2nd of 778"; "Closest passages" at 0.51, with 0.46 and 0.46 behind "Show 2 more". The passages appear within 2 s. Cosine 0.636 scaled to 0.84; BM25 50.03 scaled to 0.95. |
+| G1 | On ENACT click the third row. | Within 2 s: "Resume 26585242, 3rd of 781", "graded relevant by hand", and "Why it ranked here" with "Score 0.87": "Meaning", "11th closest of 781 to the project description.", +0.63; "Exact terms", "15 of the project's 114 terms.", +0.24. "Closest passages" at 0.51, with 0.46 and 0.46 behind "Show 2 more", within 2 s. The resume text shows as x's, with the project's terms left readable. |
+| G2 | Click "Show the numbers". | "On these alone 2nd of 778"; Cosine 0.636 scaled to 0.84; BM25 50.03 scaled to 0.95; "Words in the resume" 650. |
 | G3 | Click the `data quality` chip. | "Twice in this resume; in 14 resumes overall", and its places are marked in the text. |
 | G4 | Show the terms not found. | "99 not found" opens to the list. |
 | G5 | Switch to the full text and click a mark on the map. | The text scrolls to that place. |
@@ -91,7 +93,7 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 | G7 | Press `K`, or click "Keep". | "Keep" becomes "Kept"; the rail's shortlist count goes up by one. Again undoes it. |
 | G8 | Press Esc. | Back to the list, at the same place. |
 | G9 | Open the top resume of three other projects and show the numbers on each. | Closest passages appear within 2 s on every one. |
-| G10 | Open `#/p/5U24TR004111-04/r/00000000`. | A plain message that there is no such resume, with a way back. |
+| G10 | Open `#/p/5U24TR004111-04/r/00000000`. | ENACT's list, with a note at the foot of the screen: "No resume with the number 00000000 is ranked for this project." |
 
 ## H. Comparing
 
@@ -117,17 +119,17 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 | # | Do | Expect |
 |---|---|---|
 | J1 | "Add a resume or project", "Try an example", "Information science student". | The text fills the box and "What gets read" shows the degree (a master's and bachelor's in computer science and information science) and "Recognised terms", 39. |
-| J2 | "Add this resume". | Within 10 s its own page: "First in 2 projects, top 5 in 21 and top 20 in 86, of 708 projects", a drawing of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
+| J2 | "Add this resume". | Within 10 s its own page: "First in 2 projects, top 5 in 21 and top 20 in 81, of 708 projects" on the hosted site (86 on this Mac: added text is encoded by the machine that serves it), a drawing of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
 | J3 | Open the second row of "Where it ranks best". | The electronic health records project with "Your resume, 1st of 782", "8 of the project's 94 terms.", and the list counts it: "782 resumes ranked". |
 | J4 | With it open inside a project, show the numbers. | Closest passages appear (some seconds the first time, since they are worked out on request), and other pages still answer meanwhile. "What would move it up" is shown. |
 | J5 | Rename it. | The new name shows in the rail, on its page and under "Yours". |
 | J6 | Reload. | It is still there, with its name. |
 | J7 | "Try an example", "Marketing graduate". | "Degree outside computing", "It can still be added, but it is not ranked at either setting." Adding it gives a page that says it is not ranked for any project. |
 | J8 | Choose `invented-resume.docx` with "Choose a resume". | It goes straight to its result page. |
-| J9 | Choose an invented PDF resume. | The same, read from the PDF. |
+| J9 | Choose an invented PDF resume. | It goes straight to its result page, read from the PDF. Its places differ from the .docx's, though the words are the same (see `OPEN-ITEMS.md`: layout alone moves the meaning score). |
 | J10 | Choose a file that only claims to be a PDF. | "That PDF could not be read. Paste the text instead." Nothing is added. |
 | J11 | Drop or choose `invented-resume.txt`. | It goes straight to its result page. |
-| J12 | Open the add page and press the button with the box empty. | The button waits for text; nothing is sent. |
+| J12 | Open the add page with the box empty. | There is no add button until there is text; nothing can be sent. |
 | J13 | Remove an added resume, then "Undo". | It leaves "Yours" and the lists; undo brings it back under the same name. |
 
 ## K. Adding a project description
@@ -163,10 +165,10 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 | # | Do | Expect |
 |---|---|---|
 | N1 | Open `#/p/NOT-A-PROJECT`. | "There is no project with the number NOT-A-PROJECT." and "Back to the start". |
-| N2 | Open `#/nonsense`. | The first screen or a plain not-found message; never a blank page. |
+| N2 | Open `#/nonsense`. | The first screen (with anything added, that is the "Yours" page); never a blank page. |
 | N3 | Open the address of something you removed. | It says you removed it, with a way back. |
 | N4 | (Local only) Restart the server with a resume added and return to the tab. | A red band: "<name> is no longer on the server.", "Add it again", "Remove". |
-| N5 | Paste three words into the add box and add. | A plain message about what could not be read or ranked; no error page. |
+| N5 | Paste three words into the add box and add. | It is added (the reading beforehand says "Degree: None stated", "Recognised terms 0"). Its page is headed "Outside the top 20 in all 708 projects; its best place is …", never a rank "of 708 projects". |
 
 ## O. Layout
 
@@ -181,7 +183,7 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 | # | Do | Expect |
 |---|---|---|
 | P1 | Watch the browser console through the whole run. | No script errors, and no resource refused by the content policy (fonts, styles, images). |
-| P2 | Watch the network panel. | No request fails or returns a server error. Rankings answer within 1 s once the project has been opened before, passages within 1 s. |
+| P2 | Watch the network panel. | No request fails or returns a server error, apart from the refusals these cases ask for: 400 for the file that only claims to be a PDF, 404 for a project or resume that does not exist or was removed. Rankings answer within 1 s once the project has been opened before, passages within 1 s. |
 | P3 | Read every screen once more for the words demo, class, course, prototype. | None in the interface (the "Try an example" items are invented and say so). |
 
 ## Q. Added on 2026-12-09

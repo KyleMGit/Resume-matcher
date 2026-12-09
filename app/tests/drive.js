@@ -300,6 +300,16 @@ let chrome = null;   // stopped on every way out, an abort included
   await slideTo(25); await ev('document.getElementById("mix-range").dispatchEvent(new Event("change",{bubbles:true}))');
   ok('sliding back to the default puts the first list back and drops Reset', await until('!document.querySelector(".row .row__was") && !document.querySelector("[data-reset]") && /25% exact, 75% meaning/.test((document.querySelector("#pop-w [aria-checked=true]")||{}).textContent||"")', 20000) && await firstRow() === atDefault);
   await key('Escape');
+  // A quick drag with a resume open: two moves and the release arrive together, as a fast hand sends them. The
+  // opened resume's panel must end on the rank its row has, not the one from before the drag.
+  await go(E + '/r/26585242'); await until('/3rd of/.test((document.querySelector("#pane-sheet h2")||{}).textContent||"")', 20000);
+  await click('[data-pop="w"]');
+  await ev('(function(){var r=document.getElementById("mix-range"); r.focus(); r.value=55; r.dispatchEvent(new Event("input",{bubbles:true})); r.value=100; r.dispatchEvent(new Event("input",{bubbles:true})); r.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  ok('after a quick drag the opened resume shows its new rank and score', await until('/2nd of/.test((document.querySelector("#pane-sheet h2")||{}).textContent||"") && (document.querySelector("#rl .row[data-on] .row__rank b")||{}).textContent === "2" && !document.getElementById("pop-w").hidden', 20000), await text('#pane-sheet h2'));
+  await size(1280, 720); await sleep(400);
+  ok('at 1280 wide the settings stay on one line when Reset appears', await ev('(function(){var k=[].slice.call(document.getElementById("sets").children).map(function(c){return c.getBoundingClientRect().top;}); return Math.max.apply(null,k) - Math.min.apply(null,k) < 12;})()'));
+  await size(1500, 1000);
+  await click('#pop-w [data-v="0.25"]'); await until('!document.querySelector("[data-reset]")', 20000); await go(E); await sleep(400);
   // A project without hand grades: its rows keep their bars (the bar's column once existed only beside a grade dot).
   await go('#/p/5U24TR004111-05'); await until('document.querySelectorAll("#rl .row").length === 5', 20000);
   const barWidths = 'Array.from(document.querySelectorAll("#rl .row__score .bar")).map(function(b){return Math.round(b.getBoundingClientRect().width)})';

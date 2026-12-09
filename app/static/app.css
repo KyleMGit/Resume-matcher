@@ -648,6 +648,9 @@ mark.flash { animation: flash 1.2s var(--ease); }
   .pgrid--solo { grid-template-columns: minmax(0, 1fr); }
   .detail { padding: 18px 24px 64px; }
   .ph { padding: 16px 24px 12px; }
+  /* Room for "Reset" beside a changed setting, so the line does not wrap and push the list down when one appears. */
+  .sets { column-gap: 16px; }
+  .sets__more { gap: 16px; }
   .pbar { padding: 0 24px; }
   .cmp { gap: 36px; }
   /* Nearly half the page for the projects it ranks best in: an award number stays on its line and few titles are cut. */

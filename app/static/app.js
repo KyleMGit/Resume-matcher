@@ -309,8 +309,9 @@
   }
   // "First in 4 projects, top 5 in 33 and top 20 in 120", or the best place when there is no top five.
   function placesLine(c) {
-    if (!c.top5) return 'Its best place is ' + ord(c.best.rank) + (c.top20 ? '; top 20 in ' + many(c.top20, 'project') : '');
-    return (c.first ? 'First in ' + many(c.first, 'project') + ', top 5 in ' + fmt(c.top5) : 'Top 5 in ' + many(c.top5, 'project')) + ' and top 20 in ' + fmt(c.top20);
+    const of = fmt(c.listed) + ' projects';
+    if (!c.top5) return (c.top20 ? 'Top 20 in ' + fmt(c.top20) + ' of ' + of : 'Outside the top 20 in all ' + of) + '; its best place is ' + ord(c.best.rank);
+    return (c.first ? 'First in ' + many(c.first, 'project') + ', top 5 in ' + fmt(c.top5) : 'Top 5 in ' + many(c.top5, 'project')) + ' and top 20 in ' + fmt(c.top20) + ', of ' + of;
   }
 
   /* ---------- the rail: the way in, the pages, what is yours, recent projects ---------- */
@@ -422,7 +423,7 @@
     const remove = m => '<button type="button" class="btn btn--sm btn--quiet" data-remove="' + esc(m.id) + '" aria-label="Remove ' + esc(m.name) + '">Remove</button>';
     const rrow = m => {
       const held = isHeld(m.id), on = m.id === act, to = '#/r/' + enc(m.id);
-      const result = !held ? '' : on && counted && counted.best ? '<a class="mi__fit" href="' + to + '">' + placesLine(counted) + ', of ' + fmt(counted.listed) + ' projects' + icon('arrow') + '</a>'
+      const result = !held ? '' : on && counted && counted.best ? '<a class="mi__fit" href="' + to + '">' + placesLine(counted) + icon('arrow') + '</a>'
         : on && fit && !fit.counts ? '<a class="mi__fit" href="' + to + '">Not ranked for any project' + icon('arrow') + '</a>'
         : on ? '<i class="sk" style="width:340px"></i>' : '<a class="mi__fit" href="' + to + '">See where it ranks' + icon('arrow') + '</a>';
       // With more than one resume held, the one shown in every project's list carries the yellow edge.
@@ -634,7 +635,7 @@
     // Which resume is shown in project lists only needs saying when there is more than one.
     const several = mineOf('resume').filter(x => isHeld(x.id)).length > 1;
     $('plh').innerHTML = '<div class="plh__main"><p class="plh__name"><span id="pl-name">' + esc(m ? m.name : 'Your resume') + '</span>' + (m ? '<button type="button" class="link link--quiet" data-rename="' + esc(id) + '">Rename</button>' : '') + '</p>' +
-      '<h1>' + (c && c.best ? placesLine(c) + ', of ' + fmt(c.listed) + ' projects' : 'Not ranked for any project') + '</h1></div>' +
+      '<h1>' + (c && c.best ? placesLine(c) : 'Not ranked for any project') + '</h1></div>' +
       '<div class="plh__acts">' + (!several ? '' : activeId() === id ? '<span class="mi__state">Shown in every project’s list</span>' : '<button type="button" class="btn" data-activate="' + esc(id) + '">Show it in project lists</button>') +
       (m ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(id) + '">Remove</button>' : '') + '</div>';
   }
@@ -961,7 +962,17 @@
     const id = W.id, seq = ++rankSeq;
     Promise.all([rankRequest(W.rid), baseRequest()]).then(got => {
       if (W && W.id === id && seq === rankSeq) { W.rank = got[0]; drawYou(); drawList(true); }
-    }, () => {}).then(() => { slide.busy = false; const next = slide.next; slide.next = null; if (next !== null && next !== w) slideMix(next); });
+    }, () => {}).then(() => {
+      slide.busy = false; const next = slide.next; slide.next = null;
+      // Let go while this was on its way: the whole page is brought up to date now, at the mix the thumb was left on.
+      if (slide.settle) { slide.settle = false; rerank(); } else if (next !== null && next !== w) slideMix(next);
+    });
+  }
+  // The thumb was let go: the head, an opened resume and a comparison follow the list. A ranking still on its
+  // way from the slide would be the newer request and hide this one's answer, so this waits for it.
+  function settleMix(w) {
+    S.prefs.w = w; savePrefs(); slide.next = null;
+    if (slide.busy) slide.settle = true; else rerank();
   }
   function rerank() {
     S.fit = null;
@@ -1098,13 +1109,14 @@
     const ranks = {}; rows().forEach(r => { ranks[r.id] = r; });
     if (rid && !ranks[rid]) {
       // Not in the list shown: ask for it with its true rank, or fall back to the project.
-      if (W.asked === rid) { location.replace(href(id)); return; }
+      const none = () => { toast('No resume with the number ' + esc(rid) + ' is ranked for this project.'); location.replace(href(id)); };
+      if (W.asked === rid) { none(); return; }
       W.asked = rid;
       rankRequest(rid).then(rank => {
         if (!W || W.id !== id) return;
         W.rank = rank; drawHead(); drawYou(); drawList(false);
-        if (rows().some(r => r.id === rid)) showResume(rid, instant); else location.replace(href(id));
-      }, () => { if (W && W.id === id) location.replace(href(id)); });
+        if (rows().some(r => r.id === rid)) showResume(rid, instant); else none();
+      }, () => { if (W && W.id === id) none(); });
       return;
     }
     if (!rid && W.rank.also) { W.rank.also = null; drawList(false); }
@@ -1657,7 +1669,7 @@
     if (to > box.left) p.style.left = Math.round(to - box.left) + 'px';
   }
   document.addEventListener('input', e => { if (e.target.id === 'mix-range') slideMix(Number(e.target.value) / 100); });
-  document.addEventListener('change', e => { if (e.target.id === 'mix-range') { S.prefs.w = Number(e.target.value) / 100; savePrefs(); rerank(); } });
+  document.addEventListener('change', e => { if (e.target.id === 'mix-range') settleMix(Number(e.target.value) / 100); });
   document.addEventListener('click', e => {
     // A project opened from a list can step through that list; one opened any other way cannot.
     const link = e.target.closest('a[href^="#/"]');
@@ -1736,7 +1748,7 @@
     let done = false;
     const save = keep => {
       if (done) return; done = true;
-      const v = input.value.trim(); if (keep && v) { m.name = v; saveMine(); }
+      const v = input.value.trim(); if (keep && v) { m.name = v; saveMine(); if (route.view === 'placed' && route.id === id) document.title = v + ' · Resume Matcher'; }
       // The page may have changed under the box (a link followed while it was open).
       if (document.contains(input)) drawPlacedHead();
       drawRail();

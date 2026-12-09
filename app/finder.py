@@ -21,7 +21,7 @@ FILLER = frozenset('''a an the of for and or but nor in on at to with without by
 is are was were be been being am do does did done have has had having can could would should will shall may might must
 it its this that these those there here i me my we our you your they them their he she his her
 which what where who whom whose how why when any some each every both either such same other another also just only very
-find show showing list give tell get see looking look want wanted need needs please
+find show showing list give tell get see looking look want wanted need needs please help helps
 use uses used using involve involves involved involving include includes included including
 related relating regarding concerning based between among within across during while'''.split())
 # Words that say "a project" and little else: left out beside other words, searched when they are all there is.
