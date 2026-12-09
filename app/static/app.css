@@ -87,10 +87,19 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .btn[data-busy] { opacity: 0.7; cursor: progress; }
 .iconbtn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-3); }
 .iconbtn:hover { background: var(--wash-2); color: var(--ink); }
-.seg { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: var(--r); background: var(--wash-2); }
-.seg button { height: 26px; padding: 0 11px; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-3); font-size: var(--t-meta); font-weight: 600; white-space: nowrap; transition: background 120ms linear, color 120ms linear, box-shadow 120ms linear; }
+/* A switch, after Sylph's "Slant" control: a bordered track with the ink flush inside it. The ink is one shape,
+   cut to the chosen label with slanted inner edges (app.js sets and animates the clip path); thin slanted lines
+   part the choices it is not on; a label turns to paper on the same beat as the ink arrives. */
+.seg { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: stretch; height: 30px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--paper); user-select: none; }
+.seg:has(:focus-visible) { outline: 2px solid var(--exact); outline-offset: 2px; }
+.seg button { position: relative; z-index: 3; padding: 0 15px; border: 0; border-radius: 0; background: none; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; outline: none; transition: color 220ms var(--ease); }
 .seg button:hover { color: var(--ink); }
-.seg button[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px rgba(18, 22, 28, 0.08), 0 1px 2px rgba(18, 22, 28, 0.12); }
+.seg button[aria-checked="true"], .seg button[aria-checked="true"]:hover { color: #fff; }
+/* Until the ink is measured, the chosen label draws its own. */
+.seg:not(.is-placed) button[aria-checked="true"] { border-radius: 5px; background: var(--ink); }
+.seg__ink { position: absolute; inset: 0; z-index: 2; border-radius: 5px; background: var(--ink); pointer-events: none; will-change: clip-path; }
+.seg:not(.is-placed) .seg__ink, .seg:not(.is-placed) .seg__cut { visibility: hidden; }
+.seg__cut { position: absolute; top: 0; bottom: 0; z-index: 1; width: 1px; background: var(--line-2); transform: skewX(-18.4deg); pointer-events: none; transition: opacity 150ms linear; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips--in { display: contents; }
 .chip { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border: 1px solid transparent; border-radius: var(--r); background: var(--wash-2); color: var(--ink-2); font-size: var(--t-meta); white-space: nowrap; }
@@ -126,8 +135,8 @@ svg.bm--on { fill: var(--ink); color: var(--ink); }
 .st__btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--t-meta); font-weight: 600; white-space: nowrap; }
 .st__btn:hover, .st__btn[aria-expanded="true"] { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .st__caret { width: 14px; height: 14px; color: var(--ink-3); }
-.bf .st__btn, .egs .st__btn { height: 32px; padding: 0 8px 0 11px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--paper); text-decoration: none; }
-.bf .st__btn:hover, .egs .st__btn:hover { background: var(--wash); }
+.bf .st__btn, .egs .st__btn, .sets .st__btn { height: 32px; padding: 0 8px 0 11px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--paper); text-decoration: none; }
+.bf .st__btn:hover, .egs .st__btn:hover, .sets .st__btn:hover { background: var(--wash); }
 .pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: 330px; padding: 6px; border-radius: var(--r-float); background: var(--paper); box-shadow: 0 0 0 1px rgba(18, 22, 28, 0.1), 0 16px 40px rgba(18, 22, 28, 0.18); animation: drop 160ms var(--ease); white-space: normal; }
 .pop--up { top: auto; bottom: calc(100% + 4px); width: 380px; }
 .pop__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 10px 6px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
@@ -155,7 +164,7 @@ svg.bm--on { fill: var(--ink); color: var(--ink); }
 .mixs__r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--exact-soft); }
 .mixs__r:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--exact-soft); }
 .mixs__ends { display: flex; justify-content: space-between; margin: 2px 0 0; font-size: var(--t-meta); color: var(--ink-3); }
-.sets { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 22px; font-size: var(--t-meta); color: var(--ink-3); }
+.sets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--t-meta); color: var(--ink-3); }
 .showmore { display: flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ink-3); }
 .showmore .sep { margin: 0; }
 
@@ -358,7 +367,7 @@ details.fine p { margin-top: 12px; }
 .years__y small { font-weight: 400; color: var(--ink-3); }
 .years__y .years__you { padding: 0 5px; border-radius: var(--r); background: var(--you-soft); color: var(--you-ink); font-weight: 600; }
 .ph .sets { margin-top: 8px; }
-.sets__more { display: inline-flex; gap: 22px; white-space: nowrap; }
+.sets__more { display: inline-flex; gap: 16px; white-space: nowrap; }
 /* A project that ranks nobody says so once, as plainly as anything on the page. */
 .sets--none { font-size: var(--t-body); color: var(--ink); }
 .made { max-width: 760px; margin-top: 8px; padding: 12px 0 2px; border-top: 1px solid var(--line); animation: rise 220ms var(--ease); }
@@ -635,7 +644,6 @@ mark.flash { animation: flash 1.2s var(--ease); }
 .pop__say { padding: 8px 10px 6px; font-size: var(--t-meta); line-height: 1.45; color: var(--ink-3); white-space: normal; }
 .lkey { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 12px; padding: 6px 14px 6px 20px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); color: var(--ink-3); }
 .lkey[hidden] { display: none; }
-.lkey span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .years__lab { margin-right: 6px; cursor: help; }
 .sets__why { display: inline-flex; align-items: center; gap: 6px; }
 .sets__why .i { width: 14px; height: 14px; }
@@ -819,6 +827,107 @@ mark.flash { animation: flash 1.2s var(--ease); }
   .home, .desk, .add, .placed, .browse, .short, .how { padding-left: 16px; padding-right: 16px; }
   .detail { padding-left: 16px; padding-right: 16px; }
   .banner { padding-left: 16px; padding-right: 16px; }
+}
+
+/* The settings of a list are on the page as the controls themselves: each a small block, its name above the control. */
+.sets { align-items: center; gap: 8px 28px; }
+.ph .sets { margin-top: 10px; }
+.knob { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.knob__k { flex: none; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+.knob .link { font-size: 13px; }
+/* The mix: the score's own bar as a slider, exact terms then meaning, each end saying its share. */
+.knob .mixs { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0; margin: 0; border: 0; }
+.knob .mixs__r { flex: none; width: 190px; }
+.mixs__end { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.mixs__end b { display: inline-block; min-width: 36px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mixs__end--e b { text-align: right; }
+.knob .mixs__r::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
+.knob .mixs__r::-moz-range-track { height: 4px; border-radius: 2px; }
+.knob .mixs__r::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -7px; background: var(--ink); box-shadow: 0 0 0 2px var(--paper), 0 1px 4px rgba(18, 22, 28, 0.35); transition: transform 120ms var(--ease); }
+.knob .mixs__r::-moz-range-thumb { width: 18px; height: 18px; background: var(--ink); box-shadow: 0 0 0 2px var(--paper), 0 1px 4px rgba(18, 22, 28, 0.35); }
+.knob .mixs__r:active::-webkit-slider-thumb { transform: scale(1.12); }
+.knob .mixs__r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--exact); }
+.knob .mixs__r:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--exact); }
+.ph__acts .years__lab { display: none; }
+.ph__acts .years__y { height: 24px; }
+/* The page's first row: the heading, with the way to the three rankers at its right. */
+.ph { padding: 14px 32px 12px; }
+.ph__row { align-items: flex-start; }
+.ph__title { font-size: 22px; line-height: 1.25; }
+.ph__acts { align-items: center; }
+/* The list's head: what the list is, and how many rows it shows. */
+.lkey { position: relative; z-index: 4; justify-content: space-between; gap: 6px 12px; padding: 7px 14px 7px 20px; }
+.lkey .knob--n { position: relative; display: flex; align-items: center; gap: 8px; }
+.lkey .sets__n { color: var(--ink-2); white-space: nowrap; }
+.lkey .sets__n b { color: var(--ink); font-weight: 600; }
+.lkey__show { display: flex; align-items: center; gap: 8px; }
+.lkey .seg { height: 26px; }
+.lkey .seg button { padding: 0 12px; }
+/* Wide screens: the heading and the settings stay put, and the list and the pane beside it each scroll on their own. */
+@media (min-width: 901px) {
+  .proj { display: flex; flex-direction: column; height: 100vh; }
+  .proj > .ph { flex: none; }
+  .proj > .pgrid { flex: 1 1 auto; min-height: 0; }
+  .proj .listcol { position: static; display: flex; flex-direction: column; align-self: stretch; min-height: 0; max-height: none; overflow: visible; }
+  .proj--cmp .listcol, .proj--side .listcol, .pgrid--solo .listcol { display: none; }
+  .proj .lscroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .proj .lkey, .proj .lfoot { flex: none; }
+  .proj .lfoot { padding-bottom: 12px; }
+  .proj .detail { min-height: 0; overflow-y: auto; }
+}
+/* A row: the rank; then which resume it is, the degree it states, and the project's terms it contains; then its score. */
+.row__a { grid-template-columns: 50px minmax(0, 1fr) auto; gap: 0 12px; align-items: start; padding: 10px 0 10px 6px; }
+.row__rank { grid-row: 1 / span 2; justify-items: end; gap: 1px; padding-top: 1px; }
+.row__a .row__terms { grid-column: 2 / -1; }
+.row__rank b { font-size: 17px; line-height: 1.3; }
+.row__rank .row__was { font-size: 11.5px; line-height: 1.2; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.row__body { gap: 2px; }
+.row__who { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
+.row__deg { overflow: hidden; font-size: 13px; line-height: 1.35; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; }
+.row__terms { display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; min-width: 0; margin-top: 5px; overflow: hidden; font-size: 12.5px; line-height: 1.3; }
+.row__lab { flex: none; color: var(--ink-3); }
+.row__more { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; cursor: help; }
+.tchip { flex: 0 1 auto; min-width: 30px; padding: 1px 6px; overflow: hidden; border-radius: 4px; background: var(--exact-soft); color: var(--exact-ink); font-style: normal; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.row__score { align-self: center; }
+.row .keep { align-self: center; }
+.brief__about { margin: 0 0 10px; font-size: var(--t-meta); color: var(--ink-3); }
+/* The question mark beside the count opens how the list was made, as a bubble under it. */
+.qb { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; background: var(--paper); color: var(--ink-2); font-size: 13px; font-weight: 700; line-height: 1; transition: background 120ms linear, border-color 120ms linear, color 120ms linear; }
+.qb:hover { background: var(--wash); border-color: #b6bdc6; color: var(--ink); }
+.qb[aria-expanded="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.knob--n .made { position: absolute; top: calc(100% + 12px); left: -8px; z-index: 30; width: min(600px, calc(100vw - 48px)); max-width: none; margin: 0; padding: 16px 18px 14px; border: 0; border-radius: var(--r-float); background: var(--paper); box-shadow: 0 0 0 1px rgba(18, 22, 28, 0.1), 0 16px 40px rgba(18, 22, 28, 0.18); white-space: normal; animation: drop 200ms var(--ease); }
+.knob--n .made::before { content: ""; position: absolute; top: -6px; left: calc(var(--qx, 190px) + 14px); width: 12px; height: 12px; background: var(--paper); box-shadow: -1px -1px 0 rgba(18, 22, 28, 0.1); transform: rotate(45deg); }
+.made__h { margin: 0 0 8px; font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+/* The way to the three rankers, apart from the settings and in the rankers' own colours. */
+.ph__main { flex: 1 1 auto; }
+.cmpb { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 28px; padding: 0 12px 0 10px; border-radius: var(--r); background: var(--exact-soft); color: var(--exact-ink); font-size: var(--t-meta); font-weight: 600; text-decoration: none; white-space: nowrap; transition: background 120ms linear; }
+.cmpb:hover, .cmpb[aria-current] { background: #d3e0fc; }
+.cmpb .i { width: 14px; height: 14px; transition: transform 200ms var(--ease); }
+.cmpb:hover .i { transform: translateX(3px); }
+.cmpb__g { display: inline-flex; gap: 2px; }
+.cmpb__g i { display: block; width: 5px; height: 14px; background: var(--exact); }
+.cmpb__g i:nth-child(2) { background: linear-gradient(var(--exact) 0 30%, var(--meaning) 30% 100%); }
+.cmpb__g i:nth-child(3) { background: var(--meaning); }
+/* The description is whole on the page; the line above it says what to do next. */
+.brief__say { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 10px 12px; border: 0; border-radius: var(--r); background: var(--wash); color: var(--ink-2); }
+.brief__say .i { width: 15px; height: 15px; flex: none; color: var(--ink-3); transform: rotate(180deg); }
+/* How rows move. One arriving eases out as it rises, one after another; one changing rank eases in and out along
+   its way; one leaving eases in as it fades, sooner than the others settle. */
+.rl { position: relative; }
+.row.enter { animation: rowin 380ms var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.row.fresh { animation: rowin 340ms var(--ease) both; animation-delay: calc(120ms + var(--i, 0) * 35ms); }
+@keyframes rowin { from { opacity: 0; transform: translateY(12px); } }
+.row.flip { transition: transform 440ms cubic-bezier(0.65, 0, 0.35, 1); }
+.row--gone { position: absolute; left: 0; right: 0; z-index: 2; background: var(--paper); pointer-events: none; animation: rowout 200ms cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes rowout { to { opacity: 0; transform: translateY(-8px); } }
+.bar__e, .bar__m { transition: width 300ms var(--ease); }
+@media (max-width: 900px) {
+  .ph { padding-left: 16px; padding-right: 16px; }
+  .ph__row { flex-wrap: wrap; gap: 8px; }
+  .ph__acts { flex: 1 1 100%; flex-wrap: wrap; }
+  .knob { flex-wrap: wrap; max-width: 100%; }
+  .knob .mixs { flex: 1 1 100%; min-width: 0; }
+  .knob .mixs__r { flex: 1 1 60px; width: auto; min-width: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

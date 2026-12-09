@@ -71,6 +71,10 @@
   const enc = encodeURIComponent;
   const icon = (k, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + G[k] + '</svg>';
   const mask = s => REDACT ? s.replace(/[a-z0-9]/gi, 'x') : s;
+  // The job title a resume opens with, for a heading. The store keeps it in lower case, so it is given a capital
+  // and its common abbreviations are set in capitals. It is resume text, so it is masked like the rest.
+  const ABBR = /\b(it|vp|svp|avp|evp|hr|qa|rn|lpn|cna|ceo|cfo|cto|coo|cio|mdm|ui|ux|sql|erp|sap|pc|cpa|pmo|crm|bi|etl|ehr|emr|ii|iii|iv)\b/gi;
+  const jobTitle = t => t ? mask((t.charAt(0).toUpperCase() + t.slice(1)).replace(ABBR, a => a.toUpperCase()).replace(/\b(sr|jr)\b\.?/g, a => a.charAt(0).toUpperCase() + a.slice(1))) : '';
   const href = (id, rid) => '#/p/' + enc(id) + (rid ? '/r/' + enc(rid) : '');
   const many = (n, one, more) => fmt(n) + ' ' + (n === 1 ? one : (more || one + 's'));
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -82,8 +86,12 @@
   };
   // A two-part bar: exact terms (blue) then meaning (orange), each as its share of the final score.
   const bar = (e, m) => '<span class="bar" title="Blue: exact terms. Orange: meaning."><i class="bar__e" style="width:' + (e * 100).toFixed(1) + '%"></i><i class="bar__m" style="width:' + (m * 100).toFixed(1) + '%"></i></span>';
+  // A switch between two to four choices, after Sylph's "Slant" control: a bordered track, and one block of ink
+  // under the chosen label whose inner edges are cut at a slant and which glides to the next choice as one shape.
+  // Thin slanted lines part the choices the ink is not on. An option's third item is its tooltip.
   const seg = (name, options, value, label, cls) => '<span class="seg' + (cls ? ' ' + cls : '') + '" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' +
-    options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</span>';
+    options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '"' + (o[2] ? ' title="' + esc(o[2]) + '"' : '') + '>' + o[1] + '</button>').join('') +
+    options.slice(1).map(() => '<i class="seg__cut" aria-hidden="true"></i>').join('') + '<i class="seg__ink" aria-hidden="true"></i></span>';
   // A hand grade is a small circle, full, half or empty, so it cannot be read as a rank or a count.
   const GRADE = { 3: 'relevant', 1: 'partly relevant', 0: 'not relevant' };
   // How the ranking was checked (hand grades, nDCG@5, the comparison of rankers, the code behind each step) is
@@ -545,9 +553,11 @@
       S.draft[kind] = { text: '', file: null, error: '' };
     };
     const after = () => checkMine().then(() => api('projects')).then(rows => { setProjects(rows); });
+    // An add can be taken straight back: the message that confirms it carries Undo, which removes it again.
+    const added = id => { const m = findMine(id); if (m) toast('Added “' + nm(m) + '”.', 'Undo', () => removeItem(id)); };
     return kind === 'resume'
-      ? api('resume-add', { text: text, holder: holder() }).then(r => { done(r.id); S.active = r.id; store('rm.active', r.id); S.fit = null; return after().then(() => { location.hash = '#/r/' + enc(r.id); }); })
-      : api('match', { text: text, holder: holder() }).then(m => { done(m.id); return after().then(() => { location.hash = href(m.id); }); });
+      ? api('resume-add', { text: text, holder: holder() }).then(r => { done(r.id); S.active = r.id; store('rm.active', r.id); S.fit = null; return after().then(() => { location.hash = '#/r/' + enc(r.id); added(r.id); }); })
+      : api('match', { text: text, holder: holder() }).then(m => { done(m.id); return after().then(() => { location.hash = href(m.id); added(m.id); }); });
   }
   function addItem() {
     const kind = route.kind, text = $('a-text').value, button = $('a-go'), d = S.draft[kind];
@@ -651,7 +661,7 @@
     $('plh').innerHTML = '<div class="plh__main"><p class="plh__name"><span id="pl-name">' + esc(m ? m.name : 'Your resume') + '</span>' + (m ? '<button type="button" class="link link--quiet" data-rename="' + esc(id) + '">Rename</button>' : '') + '</p>' +
       '<h1>' + (c && c.best ? placesLine(c) : 'Not ranked for any project') + '</h1></div>' +
       '<div class="plh__acts">' + (!several ? '' : activeId() === id ? '<span class="mi__state">Shown in every project’s list</span>' : '<button type="button" class="btn" data-activate="' + esc(id) + '">Show it in project lists</button>') +
-      (m ? '<button type="button" class="btn btn--quiet" data-remove="' + esc(id) + '">Remove</button>' : '') + '</div>';
+      (m ? '<button type="button" class="btn btn--sm" data-remove="' + esc(id) + '">Remove this resume</button>' : '') + '</div>';
   }
   // A setting's menu, open in place under its button. figs names the column of figures, when it needs a name.
   const caret = '<svg class="i st__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -682,9 +692,42 @@
   // and says Reset only while it is not the default.
   function setsHTML(extraPasses) {
     const reset = k => S.prefs[k] === DEFAULTS[k] ? '' : '<button type="button" class="link link--quiet" data-reset="' + k + '">Reset</button>';
-    const mix = 'Score mix: ' + mixShort(S.prefs.w);
-    return '<span class="set"><button type="button" class="st__btn" data-pop="mode" aria-expanded="false" aria-controls="pop-mode">No degree stated: ' + (S.prefs.mode === 'strict' ? 'left out' : 'included') + caret + '</button>' + modePop(S.prefs.mode, extraPasses) + reset('mode') + '</span>' +
-      '<span class="set"><button type="button" class="st__btn" data-pop="w" aria-expanded="false" aria-controls="pop-w"><span data-mixsay>' + mix + '</span>' + caret + '</button>' + mixPop(S.prefs.w) + reset('w') + '</span>';
+    // Each setting is on the page as the control itself, nothing to open first. The mix is a slider that re-ranks
+    // while it is dragged; its track is the score's own bar, exact terms then meaning, and each end says its share.
+    const pools = S.overview.pools, n = k => fmt(pools[k] + (extraPasses && extraPasses[k] ? 1 : 0)) + ' resumes ranked', w = S.prefs.w;
+    return '<div class="knob knob--mix"><span class="knob__k" title="How much of the score comes from each side">Score mix</span>' +
+        '<span class="mixs" data-mixfig title="' + mixFig(w) + '"><span class="mixs__end mixs__end--e"><i class="sw sw--e"></i>exact terms <b data-mixe>' + pct(w) + '</b></span>' +
+        '<input type="range" id="mix-range" class="mixs__r" min="0" max="100" step="5" value="' + Math.round(w * 100) + '" style="--n:' + w + '" aria-label="Share of the score given to exact terms" aria-valuetext="' + mixName(w) + '">' +
+        '<span class="mixs__end mixs__end--m"><b data-mixm>' + pct(1 - w) + '</b> meaning<i class="sw sw--m"></i></span></span>' + reset('w') + '</div>' +
+      '<div class="knob"><span class="knob__k" title="Whether resumes that state no degree are ranked">No degree stated</span>' +
+        seg('mode', [['allow_unknown', 'Included', n('allow_unknown')], ['strict', 'Left out', n('strict')]], S.prefs.mode, 'Resumes that state no degree') + reset('mode') + '</div>';
+  }
+  // The mix's mean score over every listing, where it is one of the four that were measured: the slider's tooltip.
+  function mixFig(w) {
+    if (!evalOn() || SCORED[w] === undefined) return '';
+    const best = Math.max.apply(null, MIXES.map(m => SCORED[m[0]]));
+    return 'Mean nDCG@5 over every graded listing: ' + SCORED[w].toFixed(2) + (SCORED[w] === best ? ', the best of the four mixes measured' : '');
+  }
+  // Every switch's ink is cut to the chosen label once the switch is on the page. `moved` is the switch just
+  // pressed: its ink glides there, 220 ms on the page's easing, as one shape (the clip path is animated).
+  const SLANT = 5;
+  function placeSegs(moved) {
+    $$(document, '.seg').forEach(g => {
+      const ink = g.querySelector('.seg__ink'), bs = $$(g, 'button'), at = bs.findIndex(b => b.getAttribute('aria-checked') === 'true');
+      if (!ink || !ink.offsetWidth) return;
+      if (at < 0) { g.classList.remove('is-placed'); delete g.dataset.shape; return; }
+      const wide = ink.offsetWidth, high = ink.offsetHeight, l = bs[at].offsetLeft, r = l + bs[at].offsetWidth, k = SLANT * high / 30;
+      // Straight at the two ends of the track, slanted everywhere else.
+      const fl = Math.min(1, Math.max(0, l / (2 * SLANT))), fr = Math.min(1, Math.max(0, (wide - r) / (2 * SLANT)));
+      const next = 'polygon(' + (l + k * fl) + 'px 0px, ' + (r + k * fr) + 'px 0px, ' + (r - k * fr) + 'px ' + high + 'px, ' + (l - k * fl) + 'px ' + high + 'px)';
+      const from = g.dataset.shape;
+      if (from === next) return;
+      g.dataset.shape = next; ink.style.clipPath = next; g.classList.add('is-placed');
+      $$(g, '.seg__cut').forEach((c, i) => { c.style.left = (bs[i].offsetLeft + bs[i].offsetWidth - 0.5) + 'px'; c.style.opacity = i === at || i === at - 1 ? 0 : 1; });
+      if (g !== moved || !from || !ink.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      ink.getAnimations().forEach(x => x.cancel());
+      ink.animate([{ clipPath: from }, { clipPath: next }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    });
   }
   // "Show 10 · 20" at the foot of a list: the other lengths it can be shown at.
   const showHTML = (name, sizes, now) => '<p class="showmore">Showing ' + now + '<span class="sep">·</span>Show ' + sizes.filter(n => n !== now).map(n => '<button type="button" class="link link--quiet" data-show="' + name + '" data-n="' + n + '">' + n + '</button>').join('<span class="sep">·</span>') + '</p>';
@@ -758,9 +801,9 @@
       '<header class="ph" id="ph"><i class="sk sk--title"></i><i class="sk" style="width:40%"></i></header>' +
       // Nothing between the heading and the first row; the grades' key and the list lengths come after the last.
       '<div class="pgrid" id="pgrid"><section class="listcol" id="listcol" aria-label="Ranked resumes">' +
-        // What a row's bar shows, in words: on a projector nobody can hover for it.
-        '<p class="lkey" id="lkey" hidden><span>Each bar is the score, 0 to 1:</span><span><i class="sw sw--e"></i>exact terms</span><span><i class="sw sw--m"></i>meaning</span></p>' +
-        '<div id="you"></div><ol class="rl" id="rl"></ol><div class="lfoot" id="lfoot"></div></section>' +
+        // The list's head and foot stay put; only the rows between them scroll.
+        '<div class="lkey" id="lkey" hidden></div>' +
+        '<div class="lscroll" id="lscroll"><div id="you"></div><ol class="rl" id="rl"></ol></div><div class="lfoot" id="lfoot"></div></section>' +
       '<section class="detail" id="detail" aria-live="polite"></section></div></div>';
     load();
     function load() {
@@ -862,14 +905,19 @@
   function drawHead() {
     const s = W.subject, m = findMine(s.id), several = twins(s.id).length > 1;
     // The head is drawn again when a slide of the score mix ends: its menu stays open, with the slider still in hand.
-    const sliding = document.activeElement && document.activeElement.id === 'mix-range' && !$('pop-w').hidden;
-    const meta = s.yours ? ['<span class="youtag">Yours</span>', m ? esc(m.name) : ''] : [esc(instLabel(s.agency)), esc(deptOf(s.dept)), '<span class="pid">' + esc(s.id) + '</span>', yearsHTML()];
-    $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title">' + esc(s.title) + '</h1><p class="ph__meta dots"><span class="dots__in">' + meta.filter(Boolean).map(x => '<span>' + x + '</span>').join('') + '</span></p></div>' +
-      (s.yours ? '<div class="ph__acts"><button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">Remove</button></div>' : '') + '</div>' + setLine();
+    const sliding = document.activeElement && document.activeElement.id === 'mix-range';
+    // The heading and, beside it, the way to the three rankers. What the project is (institute, department, grant
+    // number) is the heading's tooltip and the first line of its description, not a line of its own here.
+    const meta = s.yours ? '<p class="ph__meta dots"><span class="dots__in"><span><span class="youtag">Yours</span></span>' + (m ? '<span>' + esc(m.name) + '</span>' : '') + '</span></p>' : '';
+    $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title" title="' + esc(aboutLine().join(' · ')) + '">' + esc(s.title) + '</h1>' + meta + '</div>' +
+      // A grant listed in more than one year carries the switch between its listings at the heading's right.
+      '<div class="ph__acts">' + (several && !s.yours ? yearsHTML() : '') + cmpLink() + (s.yours ? '<button type="button" class="btn btn--sm" data-remove="' + esc(s.id) + '">Remove this project</button>' : '') + '</div></div>' + setLine();
     $('pgrid').classList.toggle('pgrid--solo', !W.rank.computational);
+    const key = $('lkey'); if (key) { key.hidden = !W.rank.computational; key.innerHTML = W.rank.computational ? keyHTML() : ''; }
     drawPbar(); watchHead();
     document.title = (s.yours && m ? m.name : s.title) + ' · Resume Matcher';
-    if (sliding && $('pop-w')) { const p = $('pop-w'); p.classList.add('pop--still'); p.hidden = false; document.querySelector('[data-pop="w"]').setAttribute('aria-expanded', 'true'); placePop(p); $('mix-range').focus(); }
+    if (sliding && $('mix-range')) $('mix-range').focus();
+    placeSegs();
     // Your rank in the grant's other years comes from the placement in every list, once it is in.
     if (several && W.extra && W.extra === activeId() && !(S.fit && S.fit.key === fitKey(W.extra))) ensureFit().then(f => { if (f && W && W.subject === s) drawHead(); });
   }
@@ -878,12 +926,26 @@
     const s = W.subject, r = W.rank;
     if (!r.computational) return '<p class="sets sets--none">Not ranked: the description names no computing work.' + (s.yours ? ' Name the methods, tools or data the work involves and add it again.' : '') + ' <a class="link link--quiet sets__why" href="#/how/' + enc(W.id) + '">See the nine kinds of computing work' + icon('arrow') + '</a></p>';
     const held = W.extra && S.held ? S.held[W.extra] : null;
-    return '<div class="sets" id="sets"><span class="sets__n">' + fmt(r.counts.pool) + ' of ' + fmt(r.counts.collection + (W.extra ? 1 : 0)) + ' resumes ranked</span>' + setsHTML(held && held.passes) +
-      // The two ways further in stay together when the line wraps.
-      '<span class="sets__more"><button type="button" class="link link--quiet" data-made aria-expanded="' + !!W.made + '" aria-controls="made">How this list was made</button>' +
-      (evalOn() || route.cmp ? '<a class="link link--quiet" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + '>Compare the three rankers</a>' : '') + '</span></div>' +
-      '<div class="made" id="made"' + (W.made ? '' : ' hidden') + '>' + madeHTML() + '</div>';
+    // One row: the two settings.
+    return '<div class="sets" id="sets">' + setsHTML(held && held.passes) + '</div>';
   }
+  // The list's own head, which stays put while the rows scroll: what the list is (its count, and a question mark
+  // that opens the five steps) and how many rows it shows.
+  function keyHTML() {
+    const r = W.rank;
+    return '<div class="knob--n"><span class="sets__n"><b>' + fmt(r.counts.pool) + '</b> of ' + fmt(r.counts.collection + (W.extra ? 1 : 0)) + ' resumes ranked</span>' +
+        '<button type="button" class="qb" data-made aria-expanded="' + !!W.made + '" aria-controls="made" aria-label="How this list was made" title="How this list was made">?</button>' +
+        '<div class="made" id="made" role="dialog" aria-label="How this list was made"' + (W.made ? '' : ' hidden') + '><h3 class="made__h">How this list was made</h3>' + madeHTML() + '</div></div>' +
+      '<div class="lkey__show"><span class="knob__k">Show</span>' + seg('top', [[5, '5'], [10, '10'], [20, '20']], S.prefs.top, 'How many resumes to show') + '</div>';
+  }
+  // What the project is, in one quiet line: its institute, department, grant number and, for a single listing, its year.
+  // It heads the description, and is the heading's tooltip.
+  function aboutLine() {
+    const s = W.subject; if (s.yours) return [];
+    return [instLabel(s.agency), deptOf(s.dept), s.id].concat(twins(s.id).length > 1 ? [] : (S.byId[W.id] || {}).year ? ['NIH listing ' + (S.byId[W.id] || {}).year] : []).filter(Boolean);
+  }
+  // The way to the three rankers side by side: a button of its own beside the project's line, in the rankers' colours.
+  const cmpLink = () => W.rank.computational && (evalOn() || route.cmp) ? '<a class="cmpb" href="' + href(W.id) + '/compare"' + (route.cmp ? ' aria-current="page"' : '') + ' title="Compare the three rankers: exact terms only, the score mix, and meaning only"><span class="cmpb__g" aria-hidden="true"><i></i><i></i><i></i></span>Compare 3 rankers' + icon('arrow') + '</a>' : '';
   // The five steps, with what each did for this project. Closed until asked for.
   function madeHTML() {
     const s = W.subject, r = W.rank, c = r.counts, w = r.weight, total = c.collection + (W.extra ? 1 : 0);
@@ -908,7 +970,7 @@
       // The key is the three marks alone (the year above says "graded by hand"), so the score stays on its line
       // even when it has to say that yours is not counted.
       el.innerHTML = (g ? '<p class="grades"><span class="grades__key" title="Grades given by hand">' + gradeMark(3) + 'relevant ' + gradeMark(1) + 'partly ' + gradeMark(0) + 'not</span><span id="ndcg">' + say + '</span></p>' : '') +
-        '<div class="lfoot__row">' + showHTML('top', [5, 10, 20], S.prefs.top) + pick + '</div>';
+        (pick ? '<div class="lfoot__row">' + pick + '</div>' : '');
     };
     if (!g) { line(''); return; }
     if (g.ndcg5 != null) { line('nDCG@5 ' + g.ndcg5.toFixed(2)); return; }
@@ -942,16 +1004,25 @@
     const w = W.rank.weight, on = W.rid === x.id, m = x.yours ? findMine(x.id) : null;
     // While a setting differs from its default: where this resume ranks at the defaults, when not here.
     const b = W.base && !atDefaults() && !x.yours && x.rank <= W.base.top ? W.base : null, was = b ? b.ranks[x.id] : null;
-    const note = !b ? '' : was === undefined ? 'was below 20th' : was !== x.rank ? 'was ' + ord(was) : '';
-    const who = x.yours ? '<b class="row__yours">Yours</b>' + (m ? esc(m.name) : 'your resume') : esc(degreeLine(x));
+    const note = !b ? '' : was === undefined ? 'was 20+' : was !== x.rank ? 'was ' + ord(was) : '';
+    // A row reads in three short lines. Which resume it is: the job title it opens with. Why it may be ranked: the
+    // degree the gate read. Why it ranks here: the project's terms it contains, in the colour of the exact-terms score.
+    const job = x.yours ? '' : jobTitle(x.title), deg = esc(degreeLine(x));
+    const who = x.yours ? '<b class="row__yours">Yours</b>' + (m ? esc(m.name) : 'your resume') : job ? esc(job) : deg;
+    const terms = (x.top_terms || []).map(tt => '<i class="tchip">' + esc(tt.term) + '</i>').join(''), rest = (x.found || 0) - (x.top_terms || []).length;
+    const why = terms ? '<span class="row__lab">shares</span>' + terms + (rest > 0 ? '<span class="row__more" title="' + fmt(x.found) + ' of the project’s terms appear in this resume">+' + fmt(rest) + '</span>' : '')
+      : '<span class="row__lab">' + (w === 1 ? 'None of the project’s terms' : 'None of the project’s terms; placed on meaning') + '</span>';
     // While two resumes are compared, a row picks the one to compare with.
     const to = route.vs && W.rid && x.id !== W.rid ? href(W.id, W.rid) + '/vs/' + enc(x.id) : href(W.id, x.id);
     return '<li class="row' + (x.yours ? ' row--you' : '') + '" data-id="' + esc(x.id) + '"' + (on ? ' data-on' : '') + (route.vs === x.id ? ' data-vs' : '') + '>' +
-      '<a class="row__a" href="' + to + '" title="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + '" aria-label="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id)) + ', ranked ' + x.rank + '">' +
+      '<a class="row__a" href="' + to + '" aria-label="' + (x.yours ? 'Your resume' : 'Resume ' + esc(x.id) + (job ? ', ' + esc(job) : '')) + ', ranked ' + x.rank +'">' +
         // Where it was stands first on the quiet line, so the rank column is one width whether or not a setting has changed.
-        '<span class="row__rank"><b>' + fmt(x.rank) + '</b></span>' +
-        '<span class="row__body"><span class="row__who">' + who + '</span><span class="row__terms" title="The project’s terms this resume contains; the three that count most">' + dotted((x.top_terms || []).map((tt, i) => (i ? '' : 'shares ') + tt.term), note) + '</span></span>' +
-        '<span class="row__score">' + (W.rank.graded && evalOn() ? '<span class="row__gr">' + gradeMark(x.grade) + '</span>' : '') + bar(w * x.exact, (1 - w) * x.meaning) + '</span></a>' +
+        '<span class="row__rank"><b>' + fmt(x.rank) + '</b>' + (note ? '<small class="row__was" title="Its rank at the default settings">' + note + '</small>' : '') + '</span>' +
+        '<span class="row__body"><span class="row__who"' + (x.yours ? '' : ' title="Resume ' + esc(x.id) + '"') + '>' + who + '</span>' +
+          (x.yours || job ? '<span class="row__deg" title="' + deg + '">' + deg + '</span>' : '') + '</span>' +
+        '<span class="row__score" title="The score, 0 to 1: exact terms, then meaning">' + (W.rank.graded && evalOn() ? '<span class="row__gr">' + gradeMark(x.grade) + '</span>' : '') + bar(w * x.exact, (1 - w) * x.meaning) + '</span>' +
+        // The terms run the row's full width, under the score.
+        '<span class="row__terms" title="The project’s terms this resume contains; the three that count most">' + why + '</span></a>' +
       (x.yours ? '<span class="row__k"></span>' : '<button type="button" class="keep" data-keep="' + esc(x.id) + '" aria-pressed="' + isKept(W.id, x.id) + '" aria-label="Shortlist resume ' + esc(x.id) + '" title="Add to the shortlist, or take off it (K)">' + keepMark(isKept(W.id, x.id)) + '</button>') + '</li>';
   }
   function drawList(moved) {
@@ -959,20 +1030,31 @@
     drawFoot();
     $('lkey').hidden = !r.computational;
     if (!r.computational) { list.innerHTML = ''; return; }
-    if (moved) $$(list, '.row').forEach(el => { before[el.dataset.id] = el.getBoundingClientRect().top; });
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, olds = [];
+    if (moved) $$(list, '.row').forEach(el => { if (el.classList.contains('row--gone')) return; before[el.dataset.id] = el.getBoundingClientRect().top; olds.push({ id: el.dataset.id, top: el.offsetTop, el: el }); });
     const below = [r.also, r.mine].filter(Boolean).sort((a, b) => a.rank - b.rank);
+    // A project's list arrives once, row after row; after that its rows only move.
+    const arrives = list.dataset.of !== W.id; list.dataset.of = W.id;
     list.innerHTML = r.results.map(rowHTML).join('') + (below.length ? '<li class="rl__gap" aria-hidden="true"></li>' + below.map(rowHTML).join('') : '');
     const lit = list.querySelector('.row[data-on]'); if (lit && !moved) lit.scrollIntoView({ block: 'nearest' });
-    if (!moved || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Rows glide from where they were to where they now rank.
+    if (still) return;
+    if (!moved) { if (arrives) $$(list, '.row').forEach((el, i) => { el.style.setProperty('--i', Math.min(i, 10)); el.classList.add('enter'); }); return; }
+    // Rows glide from where they were to where they now rank; a row new to the list rises in after its neighbours
+    // have started to move, and a row that left fades out where it stood.
+    const here = {}; let fresh = 0;
     $$(list, '.row').forEach(el => {
+      here[el.dataset.id] = true;
       const was = before[el.dataset.id];
-      if (was === undefined) { el.classList.add('fresh'); return; }
+      if (was === undefined) { el.style.setProperty('--i', Math.min(fresh++, 10)); el.classList.add('fresh'); return; }
       const delta = was - el.getBoundingClientRect().top;
       if (!delta) return;
       el.style.transform = 'translateY(' + delta + 'px)';
       requestAnimationFrame(() => { el.classList.add('flip'); el.style.transform = ''; });
-      setTimeout(() => el.classList.remove('flip'), 420);
+      setTimeout(() => el.classList.remove('flip'), 460);
+    });
+    olds.filter(o => !here[o.id]).slice(0, 12).forEach(o => {
+      const g = o.el; g.classList.remove('flip', 'fresh', 'enter'); g.classList.add('row--gone'); g.style.transform = ''; g.style.top = o.top + 'px'; g.setAttribute('aria-hidden', 'true'); g.removeAttribute('data-on');
+      list.appendChild(g); setTimeout(() => g.remove(), 240);
     });
   }
   // The newest ranking asked for; an older answer that arrives after it is dropped.
@@ -984,8 +1066,8 @@
     S.prefs.w = w; savePrefs(); S.fit = null;
     const range = $('mix-range');
     range.style.setProperty('--n', w); range.setAttribute('aria-valuetext', mixName(w));
-    $$($('pop-w'), '[role="radio"]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.v) === w)));
-    const say = document.querySelector('[data-mixsay]'); if (say) say.textContent = 'Score mix: ' + mixShort(w);
+    const e = document.querySelector('[data-mixe]'), m = document.querySelector('[data-mixm]'); if (e) e.textContent = pct(w); if (m) m.textContent = pct(1 - w);
+    const fig = document.querySelector('[data-mixfig]'); if (fig) fig.title = mixFig(w);
     if (route.view !== 'project' || !W || !W.rank) return;     // a resume's own page is placed in every project again: on release only
     if (slide.busy) { slide.next = w; return; }
     slide.busy = true; slide.next = null;
@@ -1028,8 +1110,9 @@
     // The description is what a newcomer reads; what the ranker took from it waits behind one closed line,
     // and one quiet line says that the rows open.
     return '<article class="brief" id="pane-brief">' + stopped + nolex +
-      '<section class="bsec"><h3>Description</h3><p class="lead">' + esc(lead.trim()) + '</p>' + (paras.length ? '<div class="rest" id="more-rest" hidden>' + paras.join('') + '</div><button type="button" class="link" data-more="more-rest">Read the rest</button>' : '') + '</section>' +
-      (r.computational ? '<p class="brief__say">Click a resume to see why it ranked there.</p>' : '') +
+      // What to do next comes first; the whole description follows, with nothing to open.
+      (r.computational ? '<p class="brief__say">' + icon('arrow') + 'Click a resume to see why it ranked there.</p>' : '') +
+      '<section class="bsec"><h3>Description</h3>' + (aboutLine().length ? '<p class="brief__about dots"><span class="dots__in">' + aboutLine().map(x => '<span>' + esc(x) + '</span>').join('') + '</span></p>' : '') + '<p class="lead">' + esc(lead.trim()) + '</p>' + (paras.length ? '<div class="rest" id="more-rest">' + paras.join('') + '</div>' : '') + '</section>' +
       (terms || kinds ? '<details class="fine reads"><summary>What the ranker reads from this project</summary>' + terms + kinds + '</details>' : '') + '</article>';
   }
   // The whole description in paragraphs, as the project's page breaks it: two sentences, then four at a time.
@@ -1157,7 +1240,9 @@
     const near = 1 - w ? '<section class="near" id="near"><h3>Closest passages</h3><div id="near-body"><i class="sk"></i><i class="sk" style="width:70%"></i></div></section>' : '';
     const line = esc(degreeLine({ degrees: g.degrees, fields: g.fields, reason: g.reason }));
     const who = (d.yours ? 'Your resume' : 'Resume <span class="pid">' + esc(d.id) + '</span>') + ', ' + ord(r.rank) + ' of ' + fmt(c.pool);
-    const sub = [d.yours && mine ? esc(mine.name) : '', line, r.grade == null || !evalOn() ? '' : '<span class="nb">' + gradeMark(r.grade) + 'graded ' + GRADE[r.grade] + ' by hand</span>'].filter(Boolean).map(x => '<span>' + x + '</span>').join('');
+    // The pane is headed as its row is: by the job title the resume opens with, where it has one.
+    const job = d.yours ? '' : jobTitle(d.title);
+    const sub = [d.yours && mine ? esc(mine.name) : '', job ? esc(job) : '', line, r.grade == null || !evalOn() ? '' : '<span class="nb">' + gradeMark(r.grade) + 'graded ' + GRADE[r.grade] + ' by hand</span>'].filter(Boolean).map(x => '<span>' + x + '</span>').join('');
     return '<article class="why' + (d.yours ? ' why--you' : '') + '" id="pane-sheet" aria-label="Why this resume ranked where it did" tabindex="-1">' +
       '<header class="wh"><div class="wh__id"><h2>' + who + '</h2><p class="dots"><span class="dots__in">' + sub + '</span></p></div>' +
         '<div class="wh__acts">' + (other ? '<a class="btn btn--sm" id="s-vs" href="' + href(W.id, d.id) + '/vs/' + enc(other.id) + '">Compare with ' + ord(other.rank) + '</a>' : '') +
@@ -1209,7 +1294,7 @@
     $('proj').classList.toggle('proj--open', !!rid);
     $$($('rl'), '.row').forEach(el => { if (el.dataset.id === rid) el.setAttribute('data-on', ''); else el.removeAttribute('data-on'); });
     const lit = $('rl').querySelector('.row[data-on]'); if (lit) lit.scrollIntoView({ block: 'nearest' });
-    const put = html => { detail.innerHTML = html; if (rid && !instant && $('pane-sheet')) $('pane-sheet').focus({ preventScroll: true }); if (rid && matchMedia('(max-width: 900px)').matches) detail.scrollIntoView({ block: 'start' }); };
+    const put = html => { detail.innerHTML = html; if (!instant) detail.scrollTop = 0; if (rid && !instant && $('pane-sheet')) $('pane-sheet').focus({ preventScroll: true }); if (rid && matchMedia('(max-width: 900px)').matches) detail.scrollIntoView({ block: 'start' }); };
     if (!rid) { put(briefHTML()); return; }
     const fetchOne = one => api('resume?id=' + enc(one) + '&subject=' + enc(id) + '&mode=' + S.prefs.mode);
     const vs = route.vs && route.vs !== rid && ranks[route.vs] ? route.vs : null;
@@ -1822,6 +1907,14 @@
   }
   document.addEventListener('input', e => { if (e.target.id === 'mix-range') slideMix(Number(e.target.value) / 100); });
   document.addEventListener('change', e => { if (e.target.id === 'mix-range') settleMix(Number(e.target.value) / 100); });
+  // The question mark's bubble closes on Esc or a click anywhere outside it.
+  const shutMade = () => { if (!W || !W.made) return; W.made = false; const m = $('made'), b = document.querySelector('[data-made]'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', e => { if (!e.target.closest('.knob--n')) shutMade(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') shutMade(); });
+  // Every sliding switch is given its marker as soon as it is on the page.
+  new MutationObserver(() => placeSegs()).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', () => placeSegs());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeSegs());
   document.addEventListener('click', e => {
     // A project opened from a list can step through that list; one opened any other way cannot.
     const link = e.target.closest('a[href^="#/"]');
@@ -1843,7 +1936,7 @@
     // The five steps for this project, opened in place and left as they were when the list is drawn again.
     // The evaluation's marks on or off, everywhere: this page is drawn again and the others are when opened.
     if (t.dataset.ev !== undefined) { S.prefs.ev = !S.prefs.ev; savePrefs(); if (!S.prefs.ev) S.browse.graded = false; drawHow(); const b = document.querySelector('[data-ev]'); if (b) b.focus(); return; }
-    if (t.dataset.made !== undefined) { W.made = !W.made; $('made').hidden = !W.made; t.setAttribute('aria-expanded', W.made); return; }
+    if (t.dataset.made !== undefined) { W.made = !W.made; $('made').hidden = !W.made; $('made').style.setProperty('--qx', t.offsetLeft + 'px'); t.setAttribute('aria-expanded', W.made); return; }
     if (t.dataset.reset) { S.prefs[t.dataset.reset] = DEFAULTS[t.dataset.reset]; savePrefs(); rerank(); return; }
     // "Show 10 · 20" under a list: its other lengths.
     if (t.dataset.show) { S.prefs[t.dataset.show] = Number(t.dataset.n); savePrefs(); if (t.dataset.show === 'ptop') loadPlaced(); else rerank(); return; }
@@ -1874,7 +1967,9 @@
       if (group.closest('.pop')) closePop(true);
       if (t.getAttribute('aria-checked') === 'true') return;
       $$(group, 'button').forEach(b => b.setAttribute('aria-checked', b === t));
-      if (name === 'kind') { location.hash = '#/add/' + value; return; }
+      // The ink glides to the new choice; where the page under the switch is drawn again, that waits for it.
+      placeSegs(group);
+      if (name === 'kind') { setTimeout(() => { location.hash = '#/add/' + value; }, 200); return; }
       if (name === 'area') {
         // "Not ranked" is the other set of projects; any kind of work is back among the ranked ones.
         const off = value === 'stopped', was = S.browse.scope === 'stopped';
@@ -1884,7 +1979,9 @@
       }
       if (name === 'sort') { S.browse.sort = value; S.prefs.sort = value; savePrefs(); drawBrowseList(); return; }
       if (name === 'tab') { W.tab = value; $('s-doc').innerHTML = docHTML(W.detail); return; }
-      S.prefs[name] = name === 'mode' ? value : Number(value); savePrefs(); rerank();
+      S.prefs[name] = name === 'mode' ? value : Number(value); savePrefs();
+      // A sliding switch is given the time to slide before the page under it is drawn again.
+      setTimeout(rerank, 230);
       return;
     }
     if (t.dataset.clear !== undefined) { S.browse.q = ''; S.browse.area = ''; S.browse.graded = false; drawBrowse(); return; }

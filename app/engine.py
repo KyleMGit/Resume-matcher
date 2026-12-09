@@ -124,6 +124,21 @@ def clean_resume(text):
     return tidy(scrubbed).lower(), sum(removed.values())
 
 
+_SECTION = re.compile(
+    r'\s+(?:(?:professional|executive|career|skill|core|work|technical|relevant|personal|job)\s+)?'
+    r'(?:summary|profile|accomplishments|background|experience|highlights|skills|objective|overview|education|'
+    r'qualifications|expertise|interests|competencies|certifications|accreditations|strengths|history)\b')
+
+
+def headline(text):
+    """The job title a resume opens with: its first line, up to the first section heading. Empty where none reads cleanly."""
+    first = (text or '').strip().split('\n', 1)[0].strip()
+    cut = _SECTION.search(first)
+    head = (first[:cut.start()] if cut else first).strip(' ,;:-/')
+    # A first line that is a scrubbed name or address ("[name]") is no title.
+    return head if 2 <= len(head) <= 70 and '[' not in head else ''
+
+
 class NotFound(KeyError):
     pass
 
@@ -152,6 +167,7 @@ class Engine:
             doc_id = self.index.getDocId(record['id'])
             self.resumes[record['id']] = {
                 'category': (record.get('meta', {}).get('category') or '').replace('-', ' ').lower(),
+                'title': headline(record.get('text', '')),
                 'chars': record.get('meta', {}).get('char_len', 0),
                 'degrees': assessment.get('degree_levels', []),
                 'degrees_any': assessment.get('degree_levels_any', []),
@@ -441,6 +457,7 @@ class Engine:
                     'exact_rank': by_exact.get(doc_id), 'meaning_rank': by_meaning.get(doc_id),
                     'found': len(found), 'top_terms': self._weigh(found, doc_id)[:3],
                     'category': '' if pasted else self.resumes[resume_id]['category'],
+                    'title': '' if pasted else self.resumes[resume_id]['title'],
                     'degrees': assessment.get('degree_levels', []), 'fields': assessment.get('stem_fields', []),
                     'reason': ResumeGate(mode).reason(assessment),
                     'yours': pasted, 'grade': grades.get(resume_id) if grades else None,
@@ -821,6 +838,7 @@ class Engine:
                 'education': list(education) if education else None,
                 'found': found, 'missing': missing, 'lacking': lacking,
                 'category': '' if pasted else self.resumes[resume_id]['category'],
+                'title': '' if pasted else self.resumes[resume_id]['title'],
                 'words': pasted['length'] if pasted else self.index.docLength(doc_id),
                 'yours': bool(pasted),
                 'gate': {
