@@ -6,7 +6,7 @@ How to run it: add `?redact` before the `#` of every address so resume text show
 
 ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 
-Counts are for a browser with nothing added: each resume added in the same browser raises "781 resumes ranked" and "of 2,483" by one. Tabs of one browser share the settings, the shortlist and "Yours".
+Counts are for a browser with nothing added: each resume added in the same browser raises both numbers in "781 of 2,483 resumes ranked" by one. Tabs of one browser share the settings, the shortlist and "Yours".
 
 ## A. Getting in (hosted site only)
 
@@ -46,7 +46,7 @@ Counts are for a browser with nothing added: each resume added in the same brows
 
 | # | Do | Expect |
 |---|---|---|
-| D1 | Open `#/projects`. | "All 708 projects", grouped by institute, one row per grant. ENACT is one row with no year. |
+| D1 | Open `#/projects`. | "708 ranked projects", with a line under it naming the 729 that are not ranked; grouped by institute, one row per grant. ENACT is one row with no year. |
 | D2 | Type `cancer` in the filter. | The list narrows and the count follows. Clearing the filter restores 708. |
 | D3 | Open "Kind of work". | Nine kinds of work, and a last entry for the projects that are not ranked (729). |
 | D4 | Choose a kind, for example imaging. | The list narrows to that kind (30 for imaging) with a way back to all. |
@@ -58,10 +58,10 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | # | Do | Expect |
 |---|---|---|
 | E1 | Open ENACT. | Within 3 s (longer only for the first ranking after the server starts): the title, a line with NCATS, Internal Medicine and the grant number, and a year switch "2025 graded by hand" and "2026". |
-| E2 | Read the settings line. | "781 resumes ranked", "No degree stated: included", "Score mix: 25% exact, 75% meaning". |
+| E2 | Read the settings line. | "781 of 2,483 resumes ranked", "No degree stated: included", "Score mix: 25% exact, 75% meaning". |
 | E3 | Read the list. | Five ranked resumes, each with a degree heading, a two-colour bar, its heaviest terms and a grade dot. Under them "nDCG@5 0.90". The third is "Master's and bachelor's in information science". |
 | E4 | Click "How this list was made", then again. | Five lines: the kinds of work named; 781 of 2,483 resumes ranked; 778 share a term and 85 of the project's 114 terms appear in some resume; the closest similarity 0.69; the mix. The second click closes it. |
-| E5 | Open "What the ranker reads from this project". | "Terms to look for" with 12 shown and "73 more"; the kinds of computing work it names. |
+| E5 | Open "What the ranker reads from this project". | "Terms NIH assigned to it" with 12 shown and "73 more"; the kinds of computing work it names. |
 | E6 | Click "Read the rest" under the description. | The whole description. |
 | E7 | Click "2026". | The same grant's other listing with its own list and no grade dots or nDCG. "2025" returns. |
 | E8 | Use "Show 10" (and the other sizes) under the list. | That many rows; the choice holds on another project and after a reload. |
@@ -73,10 +73,10 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | # | Do | Expect |
 |---|---|---|
 | F1 | On ENACT open "Score mix". | Four mixes, each with its mean nDCG@5: 0.57, 0.69, 0.72 "best", 0.68. |
-| F2 | Choose "Exact terms only". | Within 2 s the rows reorder; each row says where it stood ("was 3rd", "new"); the settings line names the mix with a way back; nDCG@5 reads 0.65. |
+| F2 | Choose "Exact terms only". | Within 2 s the rows reorder; each row says where it stood ("was 3rd", "was below 20th"); the settings line names the mix with a way back; nDCG@5 reads 0.65. |
 | F3 | Choose "Meaning only". | Reordered again; nDCG@5 0.91. |
 | F4 | "Reset". | The default order, nDCG@5 0.90, and the "was" notes are gone. |
-| F5 | Open "No degree stated", choose "Left out". | "351 resumes ranked"; nDCG@5 0.89. "Reset" returns to 781. |
+| F5 | Open "No degree stated", choose "Left out". | "351 of 2,483 resumes ranked"; nDCG@5 0.89. "Reset" returns to 781. |
 | F6 | Change the mix, open another project, reload. | The mix chosen is still in force and still named on the settings line. |
 | F7 | Open a setting's menu, press Esc. | The menu closes; nothing changed. |
 
@@ -85,12 +85,12 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | # | Do | Expect |
 |---|---|---|
 | G1 | On ENACT click the third row. | Within 2 s: "Resume 26585242, 3rd of 781", "graded relevant by hand", and "Why it ranked here" with "Score 0.87": "Meaning", "11th closest of 781 to the project description.", +0.63; "Exact terms", "15 of the project's 114 terms.", +0.24. "Closest passages" at 0.51, with 0.46 and 0.46 behind "Show 2 more", within 2 s. The resume text shows as x's, with the project's terms left readable. |
-| G2 | Click "Show the numbers". | "On these alone 2nd of 778"; Cosine 0.636 scaled to 0.84; BM25 50.03 scaled to 0.95; "Words in the resume" 650. |
+| G2 | Click "Show the numbers". | "2nd of 778 on these"; "Similarity (cosine)" 0.636 scaled to 0.84; BM25 50.03 scaled to 0.95; "Words in the resume (a long one is marked down)" 650; and the sum, "25% × 0.95 + 75% × 0.84 = 0.87". |
 | G3 | Click the `data quality` chip. | "Twice in this resume; in 14 resumes overall", and its places are marked in the text. |
 | G4 | Show the terms not found. | "99 not found" opens to the list. |
 | G5 | Switch to the full text and click a mark on the map. | The text scrolls to that place. |
 | G6 | Press arrow down, then arrow up. | The next resume in the list opens, then the one before. |
-| G7 | Press `K`, or click "Keep". | "Keep" becomes "Kept"; the rail's shortlist count goes up by one. Again undoes it. |
+| G7 | Press `K`, or click "Shortlist". | "Shortlist" becomes "On shortlist"; the rail's shortlist count goes up by one. Again undoes it. |
 | G8 | Press Esc. | Back to the list, at the same place. |
 | G9 | Open the top resume of three other projects and show the numbers on each. | Closest passages appear within 2 s on every one. |
 | G10 | Open `#/p/5U24TR004111-04/r/00000000`. | ENACT's list, with a note at the foot of the screen: "No resume with the number 00000000 is ranked for this project." |
@@ -119,8 +119,8 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | # | Do | Expect |
 |---|---|---|
 | J1 | "Add a resume or project", "Try an example", "Information science student". | The text fills the box and "What gets read" shows the degree (a master's and bachelor's in computer science and information science) and "Recognised terms", 39. |
-| J2 | "Add this resume". | Within 10 s its own page: "First in 2 projects, top 5 in 21 and top 20 in 81, of 708 projects" on the hosted site (86 on this Mac: added text is encoded by the machine that serves it), a drawing of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
-| J3 | Open the second row of "Where it ranks best". | The electronic health records project with "Your resume, 1st of 782", "8 of the project's 94 terms.", and the list counts it: "782 resumes ranked". |
+| J2 | "Add this resume". | Within 10 s its own page: "First in 1 project, top 5 in 9 and top 20 in 33, of 708 projects" on this Mac (the hosted machine encodes added text itself and can differ by a few; not yet read off the hosted site since the layout fix), a drawing with its key in words of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
+| J3 | Open the first row of "Where it ranks best". | The project opens with "Your resume, 1st of 782", and the list counts it: "782 of 2,484 resumes ranked". |
 | J4 | With it open inside a project, show the numbers. | Closest passages appear (some seconds the first time, since they are worked out on request), and other pages still answer meanwhile. "What would move it up" is shown. |
 | J5 | Rename it. | The new name shows in the rail, on its page and under "Yours". |
 | J6 | Reload. | It is still there, with its name. |
@@ -168,7 +168,7 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | N2 | Open `#/nonsense`. | The first screen (with anything added, that is the "Yours" page); never a blank page. |
 | N3 | Open the address of something you removed. | It says you removed it, with a way back. |
 | N4 | (Local only) Restart the server with a resume added and return to the tab. | A red band: "<name> is no longer on the server.", "Add it again", "Remove". |
-| N5 | Paste three words into the add box and add. | It is added (the reading beforehand says "Degree: None stated", "Recognised terms 0"). Its page is headed "Outside the top 20 in all 708 projects; its best place is …", never a rank "of 708 projects". |
+| N5 | Paste three words into the add box and add. | It is added (the reading beforehand says "Degree: None stated", "Terms it shares with some project 0"). Its page is headed "Outside the top 20 in all 708 projects; its best place is …", never a rank "of 708 projects". |
 
 ## O. Layout
 
@@ -193,7 +193,7 @@ The score mix as a slider, the phone layout, and the faults the first run on the
 | # | Do | Expect |
 |---|---|---|
 | Q1 | On ENACT open "Score mix". | A slider above the four mixes, its thumb a quarter of the way along, blue to its left and orange to its right, "Meaning only" and "Exact terms only" at its ends. On a wide screen the menu stands beside the list and covers none of it. |
-| Q2 | Drag the thumb slowly to the right end and hold. | While it moves the rows glide to their new places, each saying where it stood ("was 3rd", "new"); the settings line names the mix under the thumb; the line under the list follows (nDCG@5 0.65 at the right end). Each step answers within 1 s. The menu stays open. |
+| Q2 | Drag the thumb slowly to the right end and hold. | While it moves the rows glide to their new places, each saying where it stood ("was 3rd", "was below 20th"); the settings line names the mix under the thumb; the line under the list follows (nDCG@5 0.65 at the right end). Each step answers within 1 s. The menu stays open. |
 | Q3 | Release the thumb, then drag to about 40%. | The menu is still open with the slider in hand. The settings line reads "Score mix: 40% exact, 60% meaning" with "Reset"; none of the four mixes is marked; "How this list was made" and an opened resume's rank agree with the list. Where a resume in the top five has no hand grade the line under the list says so in place of a figure. |
 | Q4 | With the slider focused press the left and right arrow keys. | Each press moves the mix by 5% and re-ranks. |
 | Q5 | Click one of the four mixes, or press Esc. | The mix is chosen (or left as it is) and the menu closes. "Reset" returns to 25% exact, 75% meaning. |
@@ -223,3 +223,20 @@ Sections B to Q were written with the evaluation showing. Run them from an addre
 | R7 | Change the mix on ENACT to 50/50, then open R5's address. | Step 5's sum uses 50% and 50%, and the five are ENACT's five at that mix. |
 | R8 | Follow a project from "All projects", "Not ranked". Open `#/how/NOT-A-PROJECT`. | Step 1 says "Stopped here" and the other four "Not reached."; the unknown one says "That project is not here." |
 | R9 | Add the same invented resume as .txt, .docx and .pdf, and pasted on one line. | All four give the same sentence of places. |
+
+## S. The clarity pass (2026-12-09)
+
+What a first-time reader had to guess, and the teammates' four reactions. `app/CLARITY.md` lists every item.
+
+| # | Do | Expect |
+|---|---|---|
+| S1 | Open ENACT. Read the line under the title and the line above the list. | The year switch is labelled "NIH listing" (hover: a grant is listed once per fiscal year and each listing is ranked on its own). Above the rows: "Each bar is the score, 0 to 1", with blue "exact terms" and orange "meaning". Each row's terms begin "shares". |
+| S2 | Open a resume. | Under its heading a closed "Project description" line; clicking it shows the whole abstract in place (it scrolls within itself when long) and it stays open for the next resume. "Score 0.87 of 1". |
+| S3 | Click "Side by side with the resume". | The list gives way to two columns, the project description and the whole resume, each scrolling on its own while the page does not. The terms the resume shares are marked in both. "Why it ranked here" or Esc returns to the resume's panel. On a phone the two are stacked. |
+| S4 | Click the button beside "Resume Matcher" in the menu. Reload. Click it again. | The menu folds to a strip of icons, each named on hover, and the page takes the width. It is still folded after the reload. The button brings it back. Below 900 wide there is no button: the menu is a bar across the top. |
+| S5 | "No degree stated" menu; the score-mix menu. | The first explains why leaving them out reorders the rest and reads "Included: 781 ranked", "Left out: 351 ranked". The second has a colour at each end of the slider and lists the four mixes in the slider's order. |
+| S6 | With the evaluation on, open "Compare the three rankers" on ENACT. | Under the heading: the grade key, and "On this one project meaning alone scores higher; averaged over every listing the mix does, 0.72 to 0.68." |
+| S7 | On `#/projects` choose "not ranked", then click "All projects" in the menu. | Back to "708 ranked projects" with nothing filtered. The page says "Sort by" before "Institute / Title", and "Kind of work" says a project can name several. |
+| S8 | Open a project that is not ranked. | "Not ranked: the description names no computing work." with a link, "See the nine kinds of computing work", that follows that project through the steps. |
+| S9 | Read the first screen, the add page and "How it ranks". | The first screen says 2,483 resumes and 708 NIH projects and that the resumes are a public set of job seekers' resumes, not Pitt students; so does "How it ranks", whose first step reads "1,116 of 2,242 NIH listings pass… 708 of 1,437 grants". The add page says where an added resume is held. |
+| S10 | Shortlist a resume and open the shortlist. | The row's second line starts with its place, "3rd of 781 resumes". Empty, the page reads "Nothing on the shortlist yet." |

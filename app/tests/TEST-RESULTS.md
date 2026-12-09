@@ -43,8 +43,18 @@ Run by an agent with real clicks and drags against section Q and a second pass o
 
 Left as they are, each noted in `OPEN-ITEMS.md` or here: "Undo" lasts 9 seconds; an added project is headed by its first sentence and cannot be renamed; on an added resume's own page the mix menu closes on release and nothing moves during the drag; a note from one page can stay over the next for its few seconds; a kept resume is kept for one year's listing, not the grant's other year; at "Exact terms only" rows wrap to three lines and five no longer fit at 1280 by 720. K5 (a project from a file) could not be run by either agent, whose tool cannot press "Choose a file"; `drive.js` covers the file drop.
 
+## The clarity pass and the two layout features
+
+Built after a first-time reader's walk and the teammates' reactions; what was done about each item is `app/CLARITY.md`.
+
+- **`app/tests/drive.js`: 152 of 152.** Eight checks were changed because they quoted wording that changed on purpose ("708 ranked projects", "351 of 2,483 resumes ranked", "On shortlist", "Similarity (cosine)", "was below 20th"). Seven are new: the year switch's label and the bars' key; the closed project description on an opened resume; side by side (two columns that scroll apart while the page does not, terms marked in both, the list hidden); Esc back to the resume; the menu folded to 56 wide with named icons; folded after a reload and back; "All projects" clearing an earlier filter.
+- **`python -B -m app.check`: clean.**
+- **Seen on screen**, off-screen at 1280 by 720, 1680 by 945 and 390 wide, resume text masked: the opened resume with the description closed and open; side by side at both desktop sizes, with the menu wide and folded, and stacked at 390; the folded menu on a project and on "All projects"; the example resume's page with the band's key; the not-ranked project's link followed through the steps; the shortlist row.
+- **Found and fixed while looking:** the shortlist's place wrapped onto its own line; a grant with one listing showed a bare year; the test's second window was 800 wide, where the menu does not fold, so the new checks set 1280 by 720.
+
 ## Not tested
 
+- The clarity pass and the two layout features in Chrome by a person or agent other than the builder, and on the hosted machine beyond its start-up.
 - The new build on the hosted machine, and a real phone (phone widths, and a finger dragging the slider, were checked in a desktop browser made to act as one).
 - The fixes in the second table were checked by the code tests and off-screen, not by a second agent run in Chrome.
 - The first ranking after the hosted site restarts.

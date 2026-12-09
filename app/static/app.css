@@ -628,6 +628,93 @@ mark.flash { animation: flash 1.2s var(--ease); }
 .meter i { display: block; height: 100%; }
 .meter .on { background: var(--ink-3); }
 .meter .half { background: #b8bec7; }
+/* Words where a reader had to guess (the clarity pass, CLARITY.md): keys, labels and the lines that say "of what". */
+.home__src { margin-top: 8px; font-size: var(--t-meta); color: var(--ink-3); }
+.hh .hh__src { margin-top: 4px; font-size: var(--t-meta); }
+.b-also { margin-top: 6px; font-size: var(--t-meta); color: var(--ink-3); }
+.pop__say { padding: 8px 10px 6px; font-size: var(--t-meta); line-height: 1.45; color: var(--ink-3); white-space: normal; }
+.lkey { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 12px; padding: 6px 14px 6px 20px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); color: var(--ink-3); }
+.lkey[hidden] { display: none; }
+.lkey span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.years__lab { margin-right: 6px; cursor: help; }
+.sets__why { display: inline-flex; align-items: center; gap: 6px; }
+.sets__why .i { width: 14px; height: 14px; }
+.bf__sort { align-items: center; gap: 8px; }
+.bf__lab { font-size: var(--t-meta); color: var(--ink-3); }
+.cmp__say { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 10px; font-size: var(--t-meta); color: var(--ink-3); }
+.cmp__say .gr { margin-left: 5px; }
+.cmp__say .gr:first-child { margin-left: 0; }
+.bands__key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: var(--t-meta); color: var(--ink-3); }
+.bands__key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.bands__key i { display: inline-block; width: 10px; height: 10px; }
+.score__total small { font-size: inherit; color: var(--ink-4); }
+.score__sum { margin-top: 8px; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.map__key { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; font-size: var(--t-meta); color: var(--ink-3); }
+.map__key span { display: inline-flex; align-items: center; gap: 6px; }
+.mk { display: inline-block; flex: none; }
+.mk--hit { width: 3px; height: 12px; background: var(--exact); }
+.mk--near { width: 14px; height: 4px; background: var(--meaning); }
+.mk--edu { width: 14px; height: 12px; background: rgba(18, 22, 28, 0.12); }
+.mixs__ends span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The menu, and the same menu folded to a strip of icons. Each icon is named on hover; below 900 wide the menu
+   is a bar across the top and does not fold. */
+.rtop { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 4px; }
+.rtop .brand { margin-bottom: 0; }
+.rfold { flex: none; }
+.rl-ic { display: none; flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+@media (min-width: 901px) {
+  .slim .app { grid-template-columns: 56px minmax(0, 1fr); }
+  .slim .rail { align-items: center; padding: 16px 8px 14px; }
+  .slim .rl-t, .slim .rgroup, .slim .rfoot { display: none; }
+  .slim .rtop { flex-direction: column; gap: 6px; margin-bottom: 6px; }
+  .slim .brand { justify-content: center; width: 40px; padding: 0; }
+  .slim .find, .slim .addb { justify-content: center; width: 40px; padding: 0; }
+  .slim .rnav { justify-items: center; gap: 4px; }
+  .slim .rl-link { position: relative; justify-content: center; width: 40px; height: 36px; padding: 0; }
+  .slim .rl-ic { display: block; }
+  .slim .rl-link[aria-current] .rl-ic { color: var(--ink); }
+  .slim .count { position: absolute; top: 1px; right: 1px; min-width: 15px; margin: 0; padding: 0 3px; border-radius: 8px; background: var(--ink); color: var(--paper); font-size: 10px; line-height: 15px; text-align: center; }
+  .slim .toast { left: calc(50% + 28px); }
+}
+@media (max-width: 900px) {
+  .rfold { display: none; }
+  .rtop { margin: 0; }
+  .lkey { justify-content: flex-start; padding-left: 16px; }
+}
+
+/* The project description at the top of an opened resume, closed until asked for, with the way to both at once. */
+.pdrow { position: relative; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pdrow details.fine { margin-top: 0; padding-top: 0; border-top: 0; }
+.pdrow summary { font-size: var(--t-meta); }
+.pdrow__side { position: absolute; top: 10px; right: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); }
+.pdrow__side .i { width: 14px; height: 14px; }
+.pdesc__body { max-height: 46vh; margin-top: 8px; padding-right: 10px; overflow-y: auto; }
+.pdesc__body p { max-width: 70ch; margin-top: 10px; line-height: 1.6; color: var(--ink-2); }
+.pdesc__body p:first-child { margin-top: 0; }
+
+/* The description beside the whole resume: the list gives way, and each column scrolls on its own. */
+.proj--side .pgrid { grid-template-columns: minmax(0, 1fr); }
+.proj--side .listcol { display: none; }
+.proj--side .detail { padding-top: 14px; padding-bottom: 20px; }
+.why--side { max-width: 1480px; }
+.why--side .wh { padding-bottom: 10px; }
+.sbs__say { margin-top: 10px; font-size: var(--t-meta); color: var(--ink-3); }
+.sbs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 10px; border: 1px solid var(--line); }
+.sbs__col { min-width: 0; height: var(--sbs-h, 60vh); padding: 0 22px 24px; overflow-y: auto; }
+.sbs__col + .sbs__col { border-left: 1px solid var(--line); }
+.sbs__col:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.sbs__col h3 { position: sticky; top: 0; z-index: 1; margin: 0 -22px; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.sbs__col h3 small { margin-left: 6px; font-size: var(--t-meta); font-weight: 400; color: var(--ink-3); }
+.sbs__desc p { margin-top: 12px; line-height: 1.7; color: var(--ink-2); }
+@media (max-width: 900px) {
+  .sbs { grid-template-columns: minmax(0, 1fr); }
+  .sbs__col { height: auto; overflow: visible; }
+  .sbs__col + .sbs__col { border-left: 0; border-top: 1px solid var(--line); }
+  .sbs__col h3 { position: static; }
+  .pdrow__side { position: static; margin-top: 8px; }
+}
+
 /* One project followed through the steps: the picker under the heading, and under each step what it did to that project. */
 .hpick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: none; margin-top: 18px; color: var(--ink-2); }
 .hpick label { font-weight: 600; }
