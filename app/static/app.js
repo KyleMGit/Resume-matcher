@@ -636,8 +636,8 @@
   // A setting's menu, open in place under its button. figs names the column of figures, when it needs a name.
   const caret = '<svg class="i st__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   // bare: the menu's button already says what it is, so it has no heading of its own.
-  function pop(name, label, options, value, figs, bare) {
-    return '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden>' + (bare && !figs ? '' : '<p class="pop__h"><span>' + (bare ? '' : label) + '</span>' + (figs ? '<small>' + figs + '</small>' : '') + '</p>') +
+  function pop(name, label, options, value, figs, bare, lead) {
+    return '<div class="pop" id="pop-' + name + '" role="dialog" aria-label="' + esc(label) + '" hidden>' + (lead || '') + (bare && !figs ? '' : '<p class="pop__h"><span>' + (bare ? '' : label) + '</span>' + (figs ? '<small>' + figs + '</small>' : '') + '</p>') +
       '<div class="pop__opts" role="radiogroup" aria-label="' + esc(label) + '" data-seg="' + name + '">' + options.map(o => '<button type="button" role="radio" aria-checked="' + (String(o[0]) === String(value)) + '" data-v="' + o[0] + '"><span class="pop__dot" aria-hidden="true"></span><span class="pop__name">' + o[1] + '</span><span class="pop__fig">' + o[2] + '</span></button>').join('') + '</div></div>';
   }
   const mixName = w => w === 1 ? 'Exact terms only' : w === 0 ? 'Meaning only' : pct(w) + ' exact, ' + pct(1 - w) + ' meaning';
@@ -648,7 +648,11 @@
   }
   function mixPop(value) {
     const best = Math.max.apply(null, MIXES.map(m => SCORED[m[0]]));
-    return pop('w', 'Score mix', MIXES.map(m => [m[0], mixName(m[0]), SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), value, 'mean nDCG@5', true);
+    // Above the four measured mixes, the same setting as a slider: the list re-ranks while it is dragged.
+    const at = Math.round(value * 100);
+    const slider = '<div class="mixs"><input type="range" id="mix-range" class="mixs__r" min="0" max="100" step="5" value="' + at + '" style="--n:' + value + '" aria-label="Share of the score given to exact terms" aria-valuetext="' + mixName(value) + '">' +
+      '<p class="mixs__ends" aria-hidden="true"><span>Meaning only</span><span>Exact terms only</span></p></div>';
+    return pop('w', 'Score mix', MIXES.map(m => [m[0], mixName(m[0]), SCORED[m[0]].toFixed(2) + (SCORED[m[0]] === best ? ' <b>best</b>' : '')]), value, 'mean nDCG@5', true, slider);
   }
   // The two settings, the same on a project and on a resume's page: each opens the menu it always did,
   // and says Reset only while it is not the default.
@@ -656,7 +660,7 @@
     const reset = k => S.prefs[k] === DEFAULTS[k] ? '' : '<button type="button" class="link link--quiet" data-reset="' + k + '">Reset</button>';
     const mix = 'Score mix: ' + mixShort(S.prefs.w);
     return '<span class="set"><button type="button" class="st__btn" data-pop="mode" aria-expanded="false" aria-controls="pop-mode">No degree stated: ' + (S.prefs.mode === 'strict' ? 'left out' : 'included') + caret + '</button>' + modePop(S.prefs.mode, extraPasses) + reset('mode') + '</span>' +
-      '<span class="set"><button type="button" class="st__btn" data-pop="w" aria-expanded="false" aria-controls="pop-w">' + mix + caret + '</button>' + mixPop(S.prefs.w) + reset('w') + '</span>';
+      '<span class="set"><button type="button" class="st__btn" data-pop="w" aria-expanded="false" aria-controls="pop-w"><span data-mixsay>' + mix + '</span>' + caret + '</button>' + mixPop(S.prefs.w) + reset('w') + '</span>';
   }
   // "Show 10 · 20" at the foot of a list: the other lengths it can be shown at.
   const showHTML = (name, sizes, now) => '<p class="showmore">Show ' + sizes.filter(n => n !== now).map(n => '<button type="button" class="link link--quiet" data-show="' + name + '" data-n="' + n + '">' + n + '</button>').join('<span class="sep">·</span>') + '</p>';
@@ -822,11 +826,14 @@
   // The heading, one line of what the project is, and one quiet line of how its list was made.
   function drawHead() {
     const s = W.subject, m = findMine(s.id), several = twins(s.id).length > 1;
+    // The head is drawn again when a slide of the score mix ends: its menu stays open, with the slider still in hand.
+    const sliding = document.activeElement && document.activeElement.id === 'mix-range' && !$('pop-w').hidden;
     const meta = s.yours ? ['<span class="youtag">Yours</span>', m ? esc(m.name) : ''] : [esc(instLabel(s.agency)), esc(deptOf(s.dept)), '<span class="pid">' + esc(s.id) + '</span>', yearsHTML()];
     $('ph').innerHTML = stepHTML() + '<div class="ph__row"><div class="ph__main"><h1 class="ph__title">' + esc(s.title) + '</h1><p class="ph__meta dots"><span class="dots__in">' + meta.filter(Boolean).map(x => '<span>' + x + '</span>').join('') + '</span></p></div>' +
       (s.yours ? '<div class="ph__acts"><button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">Remove</button></div>' : '') + '</div>' + setLine();
     $('pgrid').classList.toggle('pgrid--solo', !W.rank.computational);
     drawPbar(); watchHead();
+    if (sliding && $('pop-w')) { const p = $('pop-w'); p.classList.add('pop--still'); p.hidden = false; document.querySelector('[data-pop="w"]').setAttribute('aria-expanded', 'true'); placePop(p); $('mix-range').focus(); }
     // Your rank in the grant's other years comes from the placement in every list, once it is in.
     if (several && W.extra && W.extra === activeId() && !(S.fit && S.fit.key === fitKey(W.extra))) ensureFit().then(f => { if (f && W && W.subject === s) drawHead(); });
   }
@@ -931,13 +938,32 @@
       setTimeout(() => el.classList.remove('flip'), 420);
     });
   }
+  // The newest ranking asked for; an older answer that arrives after it is dropped.
+  let rankSeq = 0;
+  // The score mix under the slider's thumb: only the list, its foot and the setting's own words are drawn again,
+  // so the menu stays under the hand. One request at a time; the thumb's last place is asked for when it answers.
+  const slide = { busy: false, next: null };
+  function slideMix(w) {
+    S.prefs.w = w; savePrefs(); S.fit = null;
+    const range = $('mix-range');
+    range.style.setProperty('--n', w); range.setAttribute('aria-valuetext', mixName(w));
+    $$($('pop-w'), '[role="radio"]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.v) === w)));
+    const say = document.querySelector('[data-mixsay]'); if (say) say.textContent = 'Score mix: ' + mixShort(w);
+    if (route.view !== 'project' || !W || !W.rank) return;     // a resume's own page is placed in every project again: on release only
+    if (slide.busy) { slide.next = w; return; }
+    slide.busy = true; slide.next = null;
+    const id = W.id, seq = ++rankSeq;
+    Promise.all([rankRequest(W.rid), baseRequest()]).then(got => {
+      if (W && W.id === id && seq === rankSeq) { W.rank = got[0]; drawYou(); drawList(true); }
+    }, () => {}).then(() => { slide.busy = false; const next = slide.next; slide.next = null; if (next !== null && next !== w) slideMix(next); });
+  }
   function rerank() {
     S.fit = null;
     if (route.view === 'placed') { loadPlaced(); return; }
     if (!W || !W.rank) return;
-    const id = W.id;
+    const id = W.id, seq = ++rankSeq;
     Promise.all([rankRequest(W.rid), baseRequest()]).then(got => {
-      if (!W || W.id !== id) return;
+      if (!W || W.id !== id || seq !== rankSeq) return;
       W.rank = got[0]; drawYou(); drawList(true);
       // The year switch and the settings line carry ranks and counts, so the head is drawn again (showDetail draws it).
       if (route.cmp) { drawHead(); showCompare(); } else if (W.rid) showDetail(true); else drawHead();
@@ -1608,9 +1634,18 @@
     const p = $('pop-' + b.dataset.pop), opening = p.hidden;
     closePop(false);
     if (!opening) return;
-    p.hidden = false; b.setAttribute('aria-expanded', 'true');
-    const on = p.querySelector('[aria-checked="true"]'); if (on) on.focus();
+    p.classList.remove('pop--still'); p.hidden = false; b.setAttribute('aria-expanded', 'true'); placePop(p);
+    const on = p.querySelector('[aria-checked="true"]') || p.querySelector('input'); if (on) on.focus();
   }
+  // The score mix's menu stands clear of the list where there is room beside it, so the rows can be watched as they move.
+  function placePop(p) {
+    p.style.left = '';
+    const list = $('rl'); if (p.id !== 'pop-w' || !list) return;
+    const edge = list.getBoundingClientRect().right + 12, box = p.getBoundingClientRect();
+    if (box.left < edge && edge + box.width <= innerWidth - 12) p.style.left = Math.round(edge - box.left) + 'px';
+  }
+  document.addEventListener('input', e => { if (e.target.id === 'mix-range') slideMix(Number(e.target.value) / 100); });
+  document.addEventListener('change', e => { if (e.target.id === 'mix-range') { S.prefs.w = Number(e.target.value) / 100; savePrefs(); rerank(); } });
   document.addEventListener('click', e => {
     // A project opened from a list can step through that list; one opened any other way cannot.
     const link = e.target.closest('a[href^="#/"]');

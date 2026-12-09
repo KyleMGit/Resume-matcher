@@ -142,6 +142,19 @@ svg.bm--on { fill: var(--ink); color: var(--ink); }
 .pop__opts [aria-checked="true"] .pop__name { font-weight: 600; }
 .pop__fig { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .pop__fig b { margin-left: 4px; color: var(--ink); }
+/* The score mix as a slider, above its four measured mixes. The track is the two-colour bar of a row: blue for
+   the share given to exact terms, orange for meaning. */
+.pop--still { animation: none; }
+.mixs { padding: 12px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.mixs__r { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.mixs__r::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--exact) 0 calc(11px + (100% - 22px) * var(--n)), var(--meaning) calc(11px + (100% - 22px) * var(--n)) 100%); }
+.mixs__r::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--exact) 0 calc(11px + (100% - 22px) * var(--n)), var(--meaning) calc(11px + (100% - 22px) * var(--n)) 100%); }
+.mixs__r::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 5px rgba(18, 22, 28, 0.28); }
+.mixs__r::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 5px rgba(18, 22, 28, 0.28); }
+.mixs__r:focus-visible { outline: none; }
+.mixs__r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--exact-soft); }
+.mixs__r:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--exact-soft); }
+.mixs__ends { display: flex; justify-content: space-between; margin: 2px 0 0; font-size: var(--t-meta); color: var(--ink-3); }
 .sets { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 22px; font-size: var(--t-meta); color: var(--ink-3); }
 .showmore { display: flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ink-3); }
 .showmore .sep { margin: 0; }

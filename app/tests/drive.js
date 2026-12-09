@@ -289,6 +289,17 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-drop]'); await go(E); await until('document.querySelectorAll("#rl .row").length === 5', 20000);
   await click('[data-pop="w"]'); await click('#pop-w [data-v="1"]'); await until('document.querySelector(".row .row__was")');
   await click('[data-reset="w"]'); ok('Reset puts the mix back, and the notes clear at the defaults', await until('!document.querySelector(".row .row__was") && !document.querySelector("[data-reset]") && /25% exact, 75% meaning/.test(document.querySelector("[data-pop=w]").textContent)', 20000));
+  // The mix as a slider: the list re-ranks while it moves, and the menu stays open until it is left.
+  const slideTo = n => ev('(function(){var r=document.getElementById("mix-range"); r.focus(); r.value=' + n + '; r.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  const firstRow = () => ev('(document.querySelector("#rl .row")||{dataset:{}}).dataset.id || ""');
+  const atDefault = await firstRow();
+  await click('[data-pop="w"]'); await slideTo(100);
+  ok('sliding the mix to exact terms re-ranks the list while the menu is open', await until('document.querySelector(".row .row__was") && !document.getElementById("pop-w").hidden && /exact terms only/.test(document.querySelector("[data-pop=w]").textContent)', 20000) && await firstRow() !== atDefault, await text('#ndcg'));
+  await slideTo(40); await ev('document.getElementById("mix-range").dispatchEvent(new Event("change",{bubbles:true}))');
+  ok('a mix between the measured four is named on the settings line, with Reset, and the slider keeps the menu open', await until('/40% exact, 60% meaning/.test(document.querySelector("[data-pop=w]").textContent) && document.querySelector("[data-reset=w]") && !document.getElementById("pop-w").hidden && document.activeElement.id === "mix-range" && !document.querySelector("#pop-w [aria-checked=true]")', 20000));
+  await slideTo(25); await ev('document.getElementById("mix-range").dispatchEvent(new Event("change",{bubbles:true}))');
+  ok('sliding back to the default puts the first list back and drops Reset', await until('!document.querySelector(".row .row__was") && !document.querySelector("[data-reset]") && /25% exact, 75% meaning/.test((document.querySelector("#pop-w [aria-checked=true]")||{}).textContent||"")', 20000) && await firstRow() === atDefault);
+  await key('Escape');
   // A project without hand grades: its rows keep their bars (the bar's column once existed only beside a grade dot).
   await go('#/p/5U24TR004111-05'); await until('document.querySelectorAll("#rl .row").length === 5', 20000);
   const barWidths = 'Array.from(document.querySelectorAll("#rl .row__score .bar")).map(function(b){return Math.round(b.getBoundingClientRect().width)})';
