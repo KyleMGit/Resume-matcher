@@ -47,6 +47,7 @@ What to say carefully in beat 4: "the mix beats exact terms", not "the mix is be
 - **A red band says something "is no longer on the server".** The server restarted. Click "Add it again".
 - **The add form shows the wrong examples.** Click "A resume" or "A project description" at the top of the form.
 - **A number differs from the one rehearsed.** Read what is on screen, rounded. The student's sentence of places can differ by a few between this Mac and the hosted site: text added during the talk is encoded by the machine that serves it, and two machines differ in the last decimals.
+- **The class adds resumes while you talk.** On the hosted machine one added resume takes about 3 seconds, and they are taken one at a time: ten added in the same second all finished in 22 to 25 seconds, 25 took 56, and lists that normally answer in 0.1 to 0.2 seconds took 1 to 1.5 (slowest 3.6) while that went on. Nothing failed (`tests/TEST-RESULTS.md`). If classmates have the password, add your own example before inviting them to try.
 - **Every count is one higher than in this script.** A resume added in this browser is counted: "781 of 2,483" becomes "782 of 2,484" on every project until it is removed. That is right, and it is why the flow opens ENACT before adding anything.
 - **The settings are not the defaults.** Use the "Reset" links on the settings line.
 - **The room cannot read it.** Point and read the number aloud. The grade dots, the nDCG line and the bars in each row are small from the back of a room.

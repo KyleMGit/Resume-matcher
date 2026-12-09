@@ -67,6 +67,8 @@ In Chrome, signed in by Ben, resume text masked, window 1728 by 851.
 
   With nothing else going on a ranking takes 0.07 to 0.2 seconds. The machine encodes one added resume at a time, about 2.2 seconds each, so the last of 25 waits about a minute; nobody's list stalls, but lists are about a second slower while the queue drains. A wait near 60 seconds is close to where a hosting proxy may give up on a request, so more than about 25 adding in the same instant is untested and may fail for the last few.
 
+- **A second pass the same day agreed.** All ten cases of plan section S, R5 and the demo's beat 5 pass on the hosted site (the example project is added in 1.2 seconds with the student 1st, marked "Yours"; "Exact terms only" re-ranks in 0.5 seconds). Ten added at once again: all in after 25.3 seconds, rankings meanwhile a median 1.55 seconds and at worst 3.6, no failures; one resume added alone takes 3.0 seconds.
+
 ## Not tested
 
 - The clarity pass and the two layout features by a person or agent other than the builder.
