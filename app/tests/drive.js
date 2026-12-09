@@ -305,7 +305,7 @@ let chrome = null;   // stopped on every way out, an abort included
   await go(E + '/r/26585242'); await until('/3rd of/.test((document.querySelector("#pane-sheet h2")||{}).textContent||"")', 20000);
   await click('[data-pop="w"]');
   await ev('(function(){var r=document.getElementById("mix-range"); r.focus(); r.value=55; r.dispatchEvent(new Event("input",{bubbles:true})); r.value=100; r.dispatchEvent(new Event("input",{bubbles:true})); r.dispatchEvent(new Event("change",{bubbles:true}));})()');
-  ok('after a quick drag the opened resume shows its new rank and score', await until('/2nd of/.test((document.querySelector("#pane-sheet h2")||{}).textContent||"") && (document.querySelector("#rl .row[data-on] .row__rank b")||{}).textContent === "2" && !document.getElementById("pop-w").hidden', 20000), await text('#pane-sheet h2'));
+  ok('after a quick drag the opened resume shows its new rank and score', await until('/2nd of/.test((document.querySelector("#pane-sheet h2")||{}).textContent||"") && (document.querySelector("#rl .row[data-on] .row__rank b")||{}).textContent === "2" && !document.getElementById("pop-w").hidden && !!document.querySelector("[data-reset]")', 20000), await text('#pane-sheet h2'));
   await size(1280, 720); await sleep(400);
   ok('at 1280 wide the settings stay on one line when Reset appears', await ev('(function(){var k=[].slice.call(document.getElementById("sets").children).map(function(c){return c.getBoundingClientRect().top;}); return Math.max.apply(null,k) - Math.min.apply(null,k) < 12;})()'));
   await size(1500, 1000);

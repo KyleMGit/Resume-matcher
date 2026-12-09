@@ -19,21 +19,33 @@ Run in Chrome, signed in by Ben, with resume text masked, by an agent working th
 
 Found outside the plan and fixed: a removed project left its kept resumes on the shortlist; two tabs of one browser overwrote each other's "Yours", shortlist and settings; "How it ranks" scrolled sideways at phone width; a comparison could say one 0.03 outweighs another 0.03; the tab's title was the same on every page; "Resume not found" claimed the resume was "no longer on the server" and gave no way back. Found and left for a decision: see `OPEN-ITEMS.md`, section 7 (the same resume ranking differently by layout alone is the one that matters).
 
-## The new build, on this Mac (`63a9611`)
+## The new build, on this Mac
 
 Not deployed: a deploy signs everyone out, so it waits for Ben.
 
-- **`app/tests/drive.js`: 137 of 137.** New since the hosted build: the slider (re-ranks while the menu is open; a mix between the measured four is named with "Reset"; back to the default; an opened resume follows a quick drag; the settings stay on one line at 1280), eight pages at 390 wide without sideways scrolling, an opened resume's name on one line at 390, the mix menu at the foot of a phone screen with the list above it, a removed project's shortlist, a second tab's change taken up, the tab's title.
+- **`app/tests/drive.js`: 138 of 138.** New since the hosted build: the slider (re-ranks while the menu is open; a mix between the measured four is named with "Reset"; back to the default; an opened resume follows a quick drag; the settings stay on one line at 1280), eight pages at 390 wide without sideways scrolling, an opened resume's name on one line at 390, the mix menu at the foot of a phone screen with the list above it, a removed project's shortlist and its old address, a second tab's change taken up, the tab's title.
 - **`python -B -m app.check`: clean.** The rankings are still the reference model's.
 - **A1 to A4 on a password-protected copy of the new build**, off-screen, with a password made for the test and thrown away: without a sign-in every address and file leads to the sign-in page; a wrong password says "That password is not right." and empties the field; the right one opens the app; "Sign out" returns to the sign-in page and the app's addresses lead back to it. The slider worked under the content policy and the typeface loaded.
 - **Chrome, by an agent, against `TEST-PLAN.md` section Q and a second pass of B to N:** see the next section.
 
 ## The new build in Chrome
 
-(Filled in when the run ends.)
+Run by an agent with real clicks and drags against section Q and a second pass of B to N, in a window 1280 by 657, while the code was still being changed under it. The slider re-ranked 0.1 to 0.4 s after each move (0.1 s per arrow key), the menu stayed open, a second tab took up the first's changes without a reload, and a removed project took its kept resume with it and "Undo" brought both back.
+
+| Case | What failed | What was done |
+|---|---|---|
+| Q6, Q3 | After a fast drag let go inside the menu, the list was at the new mix but the opened resume's rank and score, "Compare with", "Reset" and the year switch stayed at the old one until a reload. The release's redraw was being overtaken by a ranking still on its way from the drag. | The release now waits for that ranking (`settleMix`). Checked with a real mouse drag off-screen, both directions, and by a new check in `drive.js`. |
+| K6, N3 | A removed example reopened in full at its old address, with a "Remove" button that did nothing: the server keeps a text while another browser holds the same one, and everyone is offered the same examples. | The browser that removed it now shows "Project removed" or "Resume removed" without asking the server. New check in `drive.js`. |
+| C7 | As on the hosted site: the server under test was started before the fix. | Passes on the restarted server: the question lists the same 29 projects as "sleep eeg in children", sleep EEG first. |
+| Q4, Q5 | At 1280 wide the settings line wrapped when "Reset" appeared, moving the list 23 px under the pointer. | The line is tighter below 1360 wide and holds one row. New check in `drive.js`. |
+| Q12 | "Leads on exact terms by 0.05 … trailing on meaning by 0.04" beside parts that differ by 0.05 and 0.05. | The gaps are given to three places, like the lead they add up to. |
+| J5, Q13 | A renamed resume kept its old name in the tab's title and in the "Where … ranks best" link back, until a reload. | Both are renamed at once. |
+
+Left as they are, each noted in `OPEN-ITEMS.md` or here: "Undo" lasts 9 seconds; an added project is headed by its first sentence and cannot be renamed; on an added resume's own page the mix menu closes on release and nothing moves during the drag; a note from one page can stay over the next for its few seconds; a kept resume is kept for one year's listing, not the grant's other year; at "Exact terms only" rows wrap to three lines and five no longer fit at 1280 by 720. K5 (a project from a file) could not be run by either agent, whose tool cannot press "Choose a file"; `drive.js` covers the file drop.
 
 ## Not tested
 
-- The new build on the hosted machine, and a real phone or a finger on the slider (phone widths were checked in a desktop browser made to act as one).
+- The new build on the hosted machine, and a real phone (phone widths, and a finger dragging the slider, were checked in a desktop browser made to act as one).
+- The fixes in the second table were checked by the code tests and off-screen, not by a second agent run in Chrome.
 - The first ranking after the hosted site restarts.
 - Firefox and Safari; Ben's Windows laptop.
