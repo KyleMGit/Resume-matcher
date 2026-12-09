@@ -310,18 +310,20 @@ class Engine:
             terms = list(dict.fromkeys(found))
             gate = GateRules.assess_project(cleaned, ' ; '.join(terms), '')
             read_ms = (perf_counter() - started) * 1000
-            started = perf_counter()
-            vector = self.encoder.encode([cleaned], is_query=True)[0]
-            encode_ms = (perf_counter() - started) * 1000
-            first = WS.sub(' ', text).strip()
-            title = first if len(first) <= 84 else first[:82].rsplit(' ', 1)[0].rstrip(' .,;:') + '…'
-            self.matches[match_id] = {
-                'id': match_id, 'title': title, 'abstract': WS.sub(' ', text).strip(), 'terms': terms,
-                'vector': vector, 'gate': gate, 'meta': {},
-                'timing': {'read_ms': round(read_ms, 1), 'encode_ms': round(encode_ms)},
-            }
-            return {'id': match_id, **self.matches[match_id]['timing'],
-                    'computational': gate['computational'], 'signals': gate['signals'], 'terms': len(terms)}
+        vector, encode_ms = self._encode_apart(cleaned, is_query=True)
+        with self.lock:
+            self._hold(match_id, holder)
+            if match_id not in self.matches:
+                first = WS.sub(' ', text).strip()
+                title = first if len(first) <= 84 else first[:82].rsplit(' ', 1)[0].rstrip(' .,;:') + '…'
+                self.matches[match_id] = {
+                    'id': match_id, 'title': title, 'abstract': WS.sub(' ', text).strip(), 'terms': terms,
+                    'vector': vector, 'gate': gate, 'meta': {},
+                    'timing': {'read_ms': round(read_ms, 1), 'encode_ms': round(encode_ms)},
+                }
+            known = self.matches[match_id]
+            return {'id': match_id, **known['timing'], 'computational': known['gate']['computational'],
+                    'signals': known['gate']['signals'], 'terms': len(known['terms'])}
 
     def read(self, text):
         """What the project gate and the term scan find in a text. Nothing is encoded or kept."""
@@ -537,22 +539,24 @@ class Engine:
         resume_id = 'r-' + hashlib.sha256(cleaned.encode('utf-8')).hexdigest()[:10]
         with self.lock:
             self._hold(resume_id, holder)
+            if resume_id in self.tried:
+                return {'id': resume_id}
+            started = perf_counter()
+            found, length = self.matcher.scan(cleaned)
+            tf = {}
+            for term in found:
+                tf[term] = tf.get(term, 0) + 1
+            assessment = GateRules.assess_resume(cleaned)
+            read_ms = (perf_counter() - started) * 1000
+        # build_embeddings.py encodes a resume as a document, with the removal markers taken out.
+        # The stored resumes are running text with hardly a line break (two in the median one), and
+        # the encoder reads layout: the same words laid out in sections scored higher than they did
+        # on one line, and differently as a PDF than as a Word file. So an added resume is encoded
+        # in the stored ones' shape, and ranks the same whichever way it arrives.
+        vector, encode_ms = self._encode_apart(as_stored(PLACEHOLDER.sub(' ', cleaned)), is_query=False)
+        with self.lock:
+            self._hold(resume_id, holder)
             if resume_id not in self.tried:
-                started = perf_counter()
-                found, length = self.matcher.scan(cleaned)
-                tf = {}
-                for term in found:
-                    tf[term] = tf.get(term, 0) + 1
-                assessment = GateRules.assess_resume(cleaned)
-                read_ms = (perf_counter() - started) * 1000
-                started = perf_counter()
-                # build_embeddings.py encodes a resume as a document, with the removal markers taken out.
-                # The stored resumes are running text with hardly a line break (two in the median one), and
-                # the encoder reads layout: the same words laid out in sections scored higher than they did
-                # on one line, and differently as a PDF than as a Word file. So an added resume is encoded
-                # in the stored ones' shape, and ranks the same whichever way it arrives.
-                vector = self.encoder.encode([as_stored(PLACEHOLDER.sub(' ', cleaned))], is_query=False)[0]
-                encode_ms = (perf_counter() - started) * 1000
                 while len(self.tried) >= MAX_TRIED:
                     self.holders.pop(next(iter(self.tried)), None)
                     self.tried.pop(next(iter(self.tried)))
@@ -562,6 +566,17 @@ class Engine:
                     'timing': {'read_ms': round(read_ms, 1), 'encode_ms': round(encode_ms)},
                 }
             return {'id': resume_id}
+
+    def _encode_apart(self, text, is_query):
+        """One text's vector and the milliseconds it took, made without the engine's lock.
+
+        Encoding takes a second or two on a small host. Under the engine's lock every list would wait
+        for it, and a room of people adding resumes at once would stall each other's pages; the
+        encoder's own lock keeps it to one text at a time."""
+        with self.pieces_lock:
+            started = perf_counter()
+            vector = self.encoder.encode([text], is_query=is_query)[0]
+            return vector, (perf_counter() - started) * 1000
 
     def remove_resume(self, resume_id, holder=None):
         with self.lock:
