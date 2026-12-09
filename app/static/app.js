@@ -345,7 +345,7 @@
       // Yours is a place only once something is in it.
       (S.mine.length ? '<nav class="rgroup" aria-label="Yours"><h2 class="rgroup__h"><a href="#/"' + (v === 'home' ? ' aria-current="page"' : '') + '>Yours</a></h2>' + resumes.concat(projects).map(item).join('') + '</nav>' : '') +
       (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && grantKey(route.id || '') === grantKey(id) ? ' aria-current="page"' : '') + ' title="' + esc(S.byId[id].title) + '"><span>' + esc(S.byId[id].title) + '</span></a>').join('') + '</nav>' : '') +
-      (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Private course demo. Resume text is scrubbed, not anonymous: do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
+      (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Resume text has names and contact details removed but is not anonymous. Do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
   }
   // What this browser added and the server no longer holds: said once, here, without guessing at the cause.
   function drawBanner() {
@@ -1819,7 +1819,7 @@
           route = { view: null }; render();
           ensureFit();
         });
-      }).catch(e => { P().innerHTML = '<div class="boot"><h1>Resume Matcher</h1>' + failure(e) + '<p class="meta">Start it from the project folder with <span class="pid">python -B -m app.server</span>, then reload this page.</p></div>'; });
+      }).catch(e => { P().innerHTML = '<div class="boot"><h1>Resume Matcher</h1>' + failure(e) + (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? '<p class="meta">Start it from the project folder with <span class="pid">python -B -m app.server</span>, then reload this page.</p>' : '<p class="meta">Reload this page in a moment.</p>') + '</div>'; });
     };
     wait();
   }

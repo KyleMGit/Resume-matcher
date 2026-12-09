@@ -29,6 +29,6 @@ By default the server listens on this machine only. Resume text is scrubbed, not
 
 ## Added resumes and descriptions
 
-"Add a resume or project" takes a file (.docx or .txt) or pasted text. A description is cleaned like a stored abstract, checked by the project gate and encoded by the local model; it has no NIH-assigned terms, so its terms are the known project terms that occur in it word for word. A resume is cleaned and gated as the stored ones were and placed in every project's list. Both live in memory and are lost when the server stops.
+"Add a resume or project" takes a file (.docx, .txt, or .pdf where `pypdf` is installed) or pasted text. A description is cleaned like a stored abstract, checked by the project gate and encoded by the local model; it has no NIH-assigned terms, so its terms are the known project terms that occur in it word for word. A resume is cleaned and gated as the stored ones were and placed in every project's list. Both live in memory and are lost when the server stops.
 
 Append `?redact` to the address to render resume text as x's, for screenshots and tests.

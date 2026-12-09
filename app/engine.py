@@ -184,6 +184,7 @@ class Engine:
         self.finder.ready()
         self.grades = json.loads(GRADES_CACHE.read_text(encoding='utf-8')) if GRADES_CACHE.is_file() else {}
         self.pieces = {}            # resume id -> (passage spans, their vectors), filled by passages()
+        self.pieces_lock = threading.Lock()   # held while a resume's passages are encoded, outside self.lock
         self.matches = {}
         self.tried = {}              # pasted resumes, by id
         self.holders = {}            # pasted item id -> the tokens of the browsers that hold it
@@ -710,15 +711,28 @@ class Engine:
             if held is None:
                 spans = passage_spans(text)
                 vectors = None if pasted else self._stored_pieces(resume_id, text, len(spans))
-                if vectors is None:
+                if vectors is not None:
+                    held = self._hold_pieces(resume_id, spans, vectors)
+        if held is None:
+            # Encoding takes seconds, so it runs without the engine's lock and other requests are answered
+            # meanwhile; its own lock keeps it to one resume at a time.
+            with self.pieces_lock:
+                with self.lock:
+                    held = self.pieces.get(resume_id)
+                if held is None:
                     vectors = self.encode_pieces(text, spans)
-                while len(self.pieces) >= MAX_PIECES:
-                    self.pieces.pop(next(iter(self.pieces)))
-                held = self.pieces[resume_id] = (spans, vectors)
-            spans, vectors = held
-            scores = np.clip(vectors @ s['vector'], -1.0, 1.0)
-            best = sorted(range(len(spans)), key=lambda i: (-scores[i], i))[:top]
-            return {'passages': [[spans[i][0], spans[i][1], float(scores[i])] for i in best], 'pieces': len(spans)}
+                    with self.lock:
+                        held = self._hold_pieces(resume_id, spans, vectors)
+        spans, vectors = held
+        scores = np.clip(vectors @ s['vector'], -1.0, 1.0)
+        best = sorted(range(len(spans)), key=lambda i: (-scores[i], i))[:top]
+        return {'passages': [[spans[i][0], spans[i][1], float(scores[i])] for i in best], 'pieces': len(spans)}
+
+    def _hold_pieces(self, resume_id, spans, vectors):
+        while len(self.pieces) >= MAX_PIECES:
+            self.pieces.pop(next(iter(self.pieces)))
+        self.pieces[resume_id] = (spans, vectors)
+        return spans, vectors
 
     def _weigh(self, terms, doc_id):
         """Each found term with its share of this resume's BM25 score, largest first."""

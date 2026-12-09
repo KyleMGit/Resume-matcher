@@ -74,7 +74,7 @@ button:hover { background: #2b323c; border-color: #2b323c; }
 <p>Ranks resumes against Pitt’s NIH research projects and shows why each one ranked where it did.</p>
 <form method="post" action="/login">
 <!--note-->
-<label for="p">Password for the class demo</label>
+<label for="p">Password</label>
 <div><input id="p" name="password" type="password" autocomplete="current-password" required autofocus>
 <button type="submit">Sign in</button></div>
 </form></main></body></html>"""
@@ -261,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(ENGINE.mine([i for i in (get('ids') or '').split(',') if i], holder))
             if name == 'match' and body is not None:
                 if HOSTED and sum(1 for p in ENGINE.list_projects() if p.get('yours')) >= MAX_MATCHES:
-                    return self.send_json({'error': 'This demo is holding as many pasted descriptions as it keeps. Ask for it to be restarted.'}, 400)
+                    return self.send_json({'error': 'The site is holding as many added project descriptions as it keeps. Remove one of yours, or try again later.'}, 400)
                 return self.send_json(ENGINE.add_match(str(body.get('text', '')), holder))
             if name == 'read' and body is not None:
                 return self.send_json(ENGINE.read(str(body.get('text', ''))))

@@ -85,7 +85,8 @@ Not verified:
 ## Next work Ben has asked about
 
 - **Try a resume live.** Shipped with the cut-down interface, which Ben approved on 2026-12-08 ("This looks a lot better"). Known gaps: a person's name is not removed from pasted text (the stored set used collection-wide counts for that), a pasted resume cannot be kept on the shortlist. PDF upload works where `pypdf` is installed (this Mac's `.venv-x86` and the hosted image).
-- **Open from the 2026-12-08 pass:** pushing `ui-frontend` (Ben: "not yet").
+- `ui-frontend` was pushed to GitHub on 2026-12-08 at Ben's request. The repository is public, so nothing from `data/`, `app/cache/` or `_scratch/` may ever be added to it.
+- The interface no longer calls itself a demo (Ben, 2026-12-08: "have the site act like a real site"). The sign-in label is "Password"; the foot of the rail keeps the line asking people not to copy resume text.
 - **Optional:** per-person shortlists and pasted descriptions in a SQLite file on the host. A database is otherwise not needed at this size.
 
 ## Encoder and processor
