@@ -52,9 +52,24 @@ Built after a first-time reader's walk and the teammates' reactions; what was do
 - **Seen on screen**, off-screen at 1280 by 720, 1680 by 945 and 390 wide, resume text masked: the opened resume with the description closed and open; side by side at both desktop sizes, with the menu wide and folded, and stacked at 390; the folded menu on a project and on "All projects"; the example resume's page with the band's key; the not-ranked project's link followed through the steps; the shortlist row.
 - **Found and fixed while looking:** the shortlist's place wrapped onto its own line; a grant with one listing showed a bare year; the test's second window was 800 wide, where the menu does not fold, so the new checks set 1280 by 720.
 
+## The hosted site after the clarity pass (Fly version 11, commit `35b6d83`)
+
+In Chrome, signed in by Ben, resume text masked, window 1728 by 851.
+
+- **The new build is what is served.** ENACT shows "NIH listing", "781 of 2,483 resumes ranked", the bars' key, rows that begin "shares", nDCG@5 0.90, and the same five resumes as on this Mac. The third resume reads "Score 0.87 of 1" with the sum "25% × 0.95 + 75% × 0.84 = 0.87"; its project description opens in place; side by side shows two columns that scroll apart (32 marks in the description, 35 in the resume) while the page does not scroll; the menu folds to 56 wide and comes back; Esc returns to the resume; the comparison says "On this one project meaning alone scores higher; averaged over every listing the mix does, 0.72 to 0.68."
+- **The example student** was added in 2.4 seconds and is headed "First in 1 project, top 5 in 10 and top 20 in 39, of 708 projects" (this Mac: 9 and 33). Removed afterwards.
+- **A room adding at once.** Invented resumes, each from its own holder, added in the same instant while four loops asked for rankings; all removed afterwards and the counts returned to 2,483 and 781, with no errors.
+
+| Added at once | All done in | Median wait | Longest wait | Rankings meanwhile: median, 9 in 10, slowest |
+|---|---|---|---|---|
+| 10 | 22.5 s | 14.2 s | 22.5 s | 1.15 s, 1.69 s, 2.61 s |
+| 25 | 56.1 s | 29.9 s | 56.1 s | 1.22 s, 1.74 s, 2.29 s |
+
+  With nothing else going on a ranking takes 0.07 to 0.2 seconds. The machine encodes one added resume at a time, about 2.2 seconds each, so the last of 25 waits about a minute; nobody's list stalls, but lists are about a second slower while the queue drains. A wait near 60 seconds is close to where a hosting proxy may give up on a request, so more than about 25 adding in the same instant is untested and may fail for the last few.
+
 ## Not tested
 
-- The clarity pass and the two layout features in Chrome by a person or agent other than the builder, and on the hosted machine beyond its start-up.
+- The clarity pass and the two layout features by a person or agent other than the builder.
 - The new build on the hosted machine, and a real phone (phone widths, and a finger dragging the slider, were checked in a desktop browser made to act as one).
 - The fixes in the second table were checked by the code tests and off-screen, not by a second agent run in Chrome.
 - The first ranking after the hosted site restarts.

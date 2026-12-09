@@ -119,7 +119,7 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | # | Do | Expect |
 |---|---|---|
 | J1 | "Add a resume or project", "Try an example", "Information science student". | The text fills the box and "What gets read" shows the degree (a master's and bachelor's in computer science and information science) and "Recognised terms", 39. |
-| J2 | "Add this resume". | Within 10 s its own page: "First in 1 project, top 5 in 9 and top 20 in 33, of 708 projects" on this Mac (the hosted machine encodes added text itself and can differ by a few; not yet read off the hosted site since the layout fix), a drawing with its key in words of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
+| J2 | "Add this resume". | Within 10 s its own page: "First in 1 project, top 5 in 10 and top 20 in 39, of 708 projects" on the hosted site (top 5 in 9 and top 20 in 33 on this Mac: added text is encoded by the machine that serves it), a drawing with its key in words of its rank in every project, and "Where it ranks best". It appears under "Yours" in the rail. |
 | J3 | Open the first row of "Where it ranks best". | The project opens with "Your resume, 1st of 782", and the list counts it: "782 of 2,484 resumes ranked". |
 | J4 | With it open inside a project, show the numbers. | Closest passages appear (some seconds the first time, since they are worked out on request), and other pages still answer meanwhile. "What would move it up" is shown. |
 | J5 | Rename it. | The new name shows in the rail, on its page and under "Yours". |
