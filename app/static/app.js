@@ -1652,7 +1652,9 @@
     // On a narrow screen the menu is at the foot of the screen: bring the top of the list up above it.
     if (getComputedStyle(p).position === 'fixed') { if (!p.classList.contains('pop--still')) list.scrollIntoView({ block: 'start' }); return; }
     const edge = list.getBoundingClientRect().right + 12, box = p.getBoundingClientRect();
-    if (box.left < edge && edge + box.width <= innerWidth - 12) p.style.left = Math.round(edge - box.left) + 'px';
+    // Beside the list where it fits; where it does not, as far across as the window allows.
+    const to = Math.min(edge, innerWidth - 12 - box.width);
+    if (to > box.left) p.style.left = Math.round(to - box.left) + 'px';
   }
   document.addEventListener('input', e => { if (e.target.id === 'mix-range') slideMix(Number(e.target.value) / 100); });
   document.addEventListener('change', e => { if (e.target.id === 'mix-range') { S.prefs.w = Number(e.target.value) / 100; savePrefs(); rerank(); } });
@@ -1830,7 +1832,8 @@
     const f = e.dataTransfer.files && e.dataTransfer.files[0];
     if (f) takeFile(f, kind);
   });
-  window.addEventListener('hashchange', render);
+  // An address changed while the page is still starting is drawn when it has started (boot draws whatever the address then says).
+  window.addEventListener('hashchange', () => { if (S.overview) render(); });
   // Another tab of this browser changed what the browser keeps. Each tab saves a whole list at a time, so this
   // one takes the other's copy first; otherwise its next save would undo what the other tab did.
   window.addEventListener('storage', e => {
