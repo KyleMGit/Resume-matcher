@@ -2,7 +2,7 @@
 
 A four-minute live demo, told as one story: Dr. Rivera has an NIH-funded study at Pitt that needs computing help, and wants to know who to call first (slide 13). It replaces the six beats that followed the rubric line by line; that version ran 4 minutes 40 seconds by its own timings and is in Git at `1e62324`.
 
-Where the numbers come from. Every label and figure below was seen on the hosted site, `https://resumematcher.fly.dev`, on 2026-12-09 at the default settings with resume text masked (`?redact`): by an agent that walked the old six beats and this flow in Chrome (`_scratch/design/live-walk/3-demo.md`), and from the site's own answers for beat 4. The hosted site was redeployed later that day from commit `3e96970` (the slider, the evaluation switch, a project followed through the steps); beats 5 and 6 were changed for it.
+Where the numbers come from. Every label and figure below was seen on the hosted site, `https://resumematcher.fly.dev`, on 2026-12-09 at the default settings with resume text masked (`?redact`): by an agent that walked the old six beats and this flow in Chrome (`_scratch/design/live-walk/3-demo.md`), and from the site's own answers for beat 4. The hosted site was redeployed twice later that day, last from commit `35b6d83` (the clarity pass: reworded labels, which this script quotes as they now read on this Mac, and not yet read off the hosted site); the deploy before it was from commit `3e96970` (the slider, the evaluation switch, a project followed through the steps); beats 5 and 6 were changed for it.
 
 ## Before you start
 
