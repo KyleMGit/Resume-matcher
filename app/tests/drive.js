@@ -8,7 +8,9 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..'), FIX = path.join(__dirname, 'fixtures');
 const CHROME = process.env.RM_BROWSER || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 const PORT = Number(process.env.RM_DEBUG_PORT || 9343);
-const BASE = (process.env.RM_BASE || 'http://127.0.0.1:8803') + '/?redact';
+// ?eval shows the evaluation's marks (hand grades, nDCG@5), which most checks read; PLAIN is the site as a visitor first sees it.
+const PLAIN = (process.env.RM_BASE || 'http://127.0.0.1:8803') + '/?redact';
+const BASE = PLAIN + '&eval';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [], errors = [];
 const ok = (name, pass, extra) => { results.push((pass ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  [' + extra + ']' : '')); };
@@ -400,6 +402,22 @@ let chrome = null;   // stopped on every way out, an abort included
   await click('[data-pop="w"]'); await sleep(400);
   ok('at 390 the score mix opens at the foot of the screen and the first row is in view above it', await ev('(function(){var p=document.getElementById("pop-w").getBoundingClientRect(), r=document.querySelector("#rl .row").getBoundingClientRect(); return !document.getElementById("pop-w").hidden && p.bottom <= innerHeight && p.bottom > innerHeight - 40 && r.top >= 0 && r.bottom <= p.top;})()'));
   await key('Escape');
+  // The evaluation is shown only when asked for, and a project can be followed through the five steps.
+  const plain = await second(PLAIN + E);
+  await plain.until('document.querySelectorAll("#rl .row").length >= 5', 30000);
+  ok('without the evaluation a list shows no hand grades, no nDCG and no comparison of rankers', await plain.ev('!document.querySelector(".gr") && !document.getElementById("ndcg") && !/three rankers/.test(document.getElementById("sets").textContent) && !/by hand/.test(document.body.innerText)'));
+  await plain.ev('location.hash = "#/how/5U24TR004111-04"');
+  ok('a project followed through "How it ranks": each step says what it did to it', await plain.until('document.querySelectorAll(".hs__on").length === 5 && /25% × 0\\.\\d\\d \\+ 75% × 0\\.\\d\\d = 0\\.\\d\\d/.test(document.querySelectorAll(".hs__on")[4].textContent) && document.querySelectorAll(".trl li").length === 5', 20000), await plain.ev('(document.querySelectorAll(".hs__on")[4]||{textContent:""}).textContent.slice(0, 80)'));
+  ok('and without the evaluation the page shows no code and no nDCG', await plain.ev('!document.querySelector(".hs__code") && !document.getElementById("eval") && !/nDCG/.test(document.body.innerText)'));
+  await plain.ev('document.querySelector("[data-ev]").click()');
+  ok('"Show how it was checked" brings the evaluation to the page', await plain.until('document.getElementById("eval") && document.querySelectorAll(".hs__code").length === 5 && /nDCG@5 0\\.90/.test(document.querySelectorAll(".hs__on")[4].textContent)'));
+  await plain.ev('location.hash = ' + JSON.stringify(E));
+  ok('and to the lists', await plain.until('document.querySelectorAll("#rl .gr").length >= 5 && /nDCG@5 0\\.90/.test((document.getElementById("ndcg")||{}).textContent||"")', 20000));
+  await plain.ev('location.hash = "#/how"');
+  ok('with no project chosen the steps stand alone, and choosing one follows it', await plain.until('document.getElementById("how-pick") && !document.querySelector(".hs__on")') && (await plain.ev('(function(){var s=document.getElementById("how-pick"); s.value="5U24TR004111-04"; s.dispatchEvent(new Event("change",{bubbles:true})); return true;})()')) && await plain.until('location.hash === "#/how/5U24TR004111-04" && document.querySelectorAll(".hs__on").length === 5', 20000));
+  await plain.ev('location.hash = "#/how/4R01NS120922-02X"');
+  ok('a project that is not there is said to be missing', await plain.until('/not here/.test((document.querySelector(".hpick__say")||{}).textContent||"")', 10000));
+  await plain.close();
   ok('no script errors', errors.length === 0, errors.join(' | ').slice(0, 400));
   console.log(results.join('\n'));
   ws.close(); chrome.kill();

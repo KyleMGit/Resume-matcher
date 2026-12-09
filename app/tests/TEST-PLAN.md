@@ -126,7 +126,7 @@ Counts are for a browser with nothing added: each resume added in the same brows
 | J6 | Reload. | It is still there, with its name. |
 | J7 | "Try an example", "Marketing graduate". | "Degree outside computing", "It can still be added, but it is not ranked at either setting." Adding it gives a page that says it is not ranked for any project. |
 | J8 | Choose `invented-resume.docx` with "Choose a resume". | It goes straight to its result page. |
-| J9 | Choose an invented PDF resume. | It goes straight to its result page, read from the PDF. Its places differ from the .docx's, though the words are the same (see `OPEN-ITEMS.md`: layout alone moves the meaning score). |
+| J9 | Choose an invented PDF resume. | It goes straight to its result page, read from the PDF, with the same places as the .docx. |
 | J10 | Choose a file that only claims to be a PDF. | "That PDF could not be read. Paste the text instead." Nothing is added. |
 | J11 | Drop or choose `invented-resume.txt`. | It goes straight to its result page. |
 | J12 | Open the add page with the box empty. | There is no add button until there is text; nothing can be sent. |
@@ -207,3 +207,19 @@ The score mix as a slider, the phone layout, and the faults the first run on the
 | Q15 | Add an example project, remove it, then open its old address. | "Project removed", "You removed this project description.", "Back to the start", even while another browser holds the same example. The same for a removed resume. |
 | Q13 | Read the browser tab's title on a project, "How it ranks", the shortlist and an added resume. | Each names its page, then "Resume Matcher". |
 | Q14 | Open `#/r/r-doesnotexist`. | "Resume not found", a line saying it may have been removed or the address may be wrong, and "Back to the start". |
+
+## R. The evaluation behind a switch; a project followed through the steps; file types
+
+Sections B to Q were written with the evaluation showing. Run them from an address with `?eval` before the `#` (`…/?redact&eval#/…`), or after R3. Run R1 and R2 from an address without it, in a browser where the switch has not been pressed.
+
+| # | Do | Expect |
+|---|---|---|
+| R1 | Open ENACT, open the third resume, open "Score mix", open the find box, `#/projects`, the first screen. | No hand-grade circles, no "graded by hand", no nDCG@5 anywhere; no "Compare the three rankers"; the four mixes carry no figures; "All projects" has no "Graded by hand" filter; the find box offers "Projects to try"; the first screen says "Or open a project:". |
+| R2 | Open `#/how`. | The five steps without "Code"; no "Does it rank well?"; at the foot "The rankings were checked against relevance grades." and "Show how it was checked". |
+| R3 | Press "Show how it was checked", then open ENACT. | "Does it rank well?" and "Code" on each step appear; ENACT shows its grades, "2025 graded by hand", nDCG@5 0.90 and "Compare the three rankers". It stays on after a reload. |
+| R4 | On `#/how` press "Hide them". | Back to R1 and R2. With `?eval` in the address there is no "Hide them". |
+| R5 | On `#/how` choose ENACT under "Follow one project through the steps". | The address becomes `#/how/5U24TR004111-04`. Under each step a tinted box: it passes, naming 5 of the nine kinds with the words they were found in; 781 of 2,483 resumes go on; 114 terms, 85 in some resume, 778 resumes with at least one, and the first resume's BM25 score; the closest similarity 0.69 and the first resume's; "25% × 0.71 + 75% × 0.93 = 0.88, the highest of 781", the first five with their bars, and "Open this project's list". With the evaluation showing, "these five score nDCG@5 0.90". |
+| R6 | On ENACT open "How this list was made" and click "Follow this project through each step". | The same page as R5. |
+| R7 | Change the mix on ENACT to 50/50, then open R5's address. | Step 5's sum uses 50% and 50%, and the five are ENACT's five at that mix. |
+| R8 | Follow a project from "All projects", "Not ranked". Open `#/how/NOT-A-PROJECT`. | Step 1 says "Stopped here" and the other four "Not reached."; the unknown one says "That project is not here." |
+| R9 | Add the same invented resume as .txt, .docx and .pdf, and pasted on one line. | All four give the same sentence of places. |

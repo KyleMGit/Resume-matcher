@@ -628,6 +628,30 @@ mark.flash { animation: flash 1.2s var(--ease); }
 .meter i { display: block; height: 100%; }
 .meter .on { background: var(--ink-3); }
 .meter .half { background: #b8bec7; }
+/* One project followed through the steps: the picker under the heading, and under each step what it did to that project. */
+.hpick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: none; margin-top: 18px; color: var(--ink-2); }
+.hpick label { font-weight: 600; }
+.hpick select { min-width: 0; max-width: min(100%, 520px); height: 32px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--paper); color: var(--ink); }
+.hpick__say { flex-basis: 100%; color: var(--ink-3); }
+.hs__on { grid-column: 2; max-width: 68ch; margin-top: 6px; padding: 12px 16px 14px; background: var(--wash); border-left: 3px solid var(--ink-3); }
+.hs--e .hs__on { border-left-color: var(--exact); }
+.hs--m .hs__on { border-left-color: var(--meaning); }
+.hs__onl { display: block; margin-bottom: 4px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
+.hs__on p { color: var(--ink); }
+.hs__on p + p { margin-top: 6px; }
+.hs__on b { font-variant-numeric: tabular-nums; }
+.hs__on .hs__not { color: var(--ink-3); }
+.hs__on .link { display: inline-flex; margin-top: 10px; }
+.hs__kinds { margin-top: 6px; list-style: none; }
+.hs__kinds li { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 2px 0; }
+.hs__kinds span { color: var(--ink-3); }
+.trl { margin-top: 8px; list-style: none; border-top: 1px solid var(--line); }
+.trl a { display: grid; grid-template-columns: 22px minmax(0, 1fr) 110px 36px; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.trl a:hover .trl__who { text-decoration: underline; }
+.trl__n { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.trl__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trl .num { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.evsw { max-width: 68ch; margin-top: 28px; color: var(--ink-3); }
 .eval { margin-top: 36px; }
 .eval__say { max-width: 720px; margin-top: 6px; color: var(--ink-3); }
 .bars { display: grid; gap: 10px; max-width: 860px; margin-top: 18px; }

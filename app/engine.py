@@ -102,6 +102,14 @@ def clean_text(text):
         text = text[heading.end():].lstrip()
 
 
+PLAIN_MARKS = str.maketrans({'‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', ' ': ' '})
+
+
+def as_stored(text):
+    """A resume's text in the shape the stored set has: one run of words, with typewriter quotes and dashes."""
+    return WS.sub(' ', text.translate(PLAIN_MARKS)).strip()
+
+
 def clean_resume(text):
     """The cleaning clean_resumes.py applies to a resume before it is stored.
 
@@ -539,7 +547,11 @@ class Engine:
                 read_ms = (perf_counter() - started) * 1000
                 started = perf_counter()
                 # build_embeddings.py encodes a resume as a document, with the removal markers taken out.
-                vector = self.encoder.encode([PLACEHOLDER.sub(' ', cleaned).strip()], is_query=False)[0]
+                # The stored resumes are running text with hardly a line break (two in the median one), and
+                # the encoder reads layout: the same words laid out in sections scored higher than they did
+                # on one line, and differently as a PDF than as a Word file. So an added resume is encoded
+                # in the stored ones' shape, and ranks the same whichever way it arrives.
+                vector = self.encoder.encode([as_stored(PLACEHOLDER.sub(' ', cleaned))], is_query=False)[0]
                 encode_ms = (perf_counter() - started) * 1000
                 while len(self.tried) >= MAX_TRIED:
                     self.holders.pop(next(iter(self.tried)), None)
