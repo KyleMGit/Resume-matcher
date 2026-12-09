@@ -1185,9 +1185,9 @@
     const termsOf = d => d.found.map(f => f.term), tA = termsOf(dA), tB = termsOf(dB);
     const both = tA.filter(t => tB.indexOf(t) >= 0);
     const only = (mine, theirs) => mine.filter(t => theirs.indexOf(t) < 0);
-    // Two gaps that read the same to two places are given a third, so the larger can be seen to be larger.
-    const places = Math.abs(de).toFixed(2) === Math.abs(dm).toFixed(2) ? 3 : 2;
-    const gap = x => Math.abs(x).toFixed(places);
+    // The gaps are given to three places like the lead they add up to: at two, close resumes read as "leads by
+    // 0.05, trails by 0.05", or as gaps that do not match the parts printed beside them.
+    const gap = x => Math.abs(x).toFixed(3);
     const say = 'The ' + ord(rA.rank) + ' is ahead by ' + (rA.score - rB.score).toFixed(3) + '. ' +
       (de >= 0 && dm >= 0 ? 'It leads on both parts: meaning by ' + gap(dm) + ' and exact terms by ' + gap(de) + '.'
         : dm > 0 ? 'It leads on meaning by ' + gap(dm) + ', which outweighs trailing on exact terms by ' + gap(de) + '.'
@@ -1752,7 +1752,7 @@
     let done = false;
     const save = keep => {
       if (done) return; done = true;
-      const v = input.value.trim(); if (keep && v) { m.name = v; saveMine(); if (route.view === 'placed' && route.id === id) document.title = v + ' · Resume Matcher'; }
+      const v = input.value.trim(); if (keep && v) { m.name = v; saveMine(); if (route.view === 'placed' && route.id === id) document.title = v + ' · Resume Matcher'; if (S.list && S.list.back === '#/r/' + enc(id)) S.list.label = 'Where ' + v + ' ranks best'; }
       // The page may have changed under the box (a link followed while it was open).
       if (document.contains(input)) drawPlacedHead();
       drawRail();
