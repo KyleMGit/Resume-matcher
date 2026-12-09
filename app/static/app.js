@@ -345,7 +345,7 @@
       // Yours is a place only once something is in it.
       (S.mine.length ? '<nav class="rgroup" aria-label="Yours"><h2 class="rgroup__h"><a href="#/"' + (v === 'home' ? ' aria-current="page"' : '') + '>Yours</a></h2>' + resumes.concat(projects).map(item).join('') + '</nav>' : '') +
       (recent.length ? '<nav class="rgroup" aria-label="Recent projects"><h2 class="rgroup__h">Recent</h2>' + recent.map(id => '<a class="ri" href="' + href(id) + '"' + (v === 'project' && grantKey(route.id || '') === grantKey(id) ? ' aria-current="page"' : '') + ' title="' + esc(S.byId[id].title) + '"><span>' + esc(S.byId[id].title) + '</span></a>').join('') + '</nav>' : '') +
-      (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Resume text has names and contact details removed but is not anonymous. Do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
+      (o && o.hosted ? '<div class="rfoot"><p class="rfoot__note">Resume text has contact details removed but is not anonymous. Do not copy or share it.</p><form method="post" action="/logout"><button type="submit" class="rl-link rl-link--btn">Sign out</button></form></div>' : '');
   }
   // What this browser added and the server no longer holds: said once, here, without guessing at the cause.
   function drawBanner() {
@@ -376,6 +376,9 @@
     // A file that could not be read is forgotten once the form is left.
     if (prev.view === 'add' && (next.view !== 'add' || next.kind !== prev.kind) && S.draft[prev.kind].error) S.draft[prev.kind] = { text: S.draft[prev.kind].text, file: null, error: '' };
     route = next;
+    // The tab says which page it is; a project's own title is added when it has loaded.
+    const named = { add: 'Add a resume or project', browse: 'All projects', short: 'Shortlist', how: 'How it ranks', placed: (findMine(next.id) || {}).name }[next.view];
+    document.title = (named ? named + ' · ' : '') + 'Resume Matcher';
     closeJump();
     if (next.view === 'project' && prev.view === 'project' && prev.id === next.id && W && W.rank && !W.failed) { drawRail(); showDetail(false); return; }
     W = null;
@@ -568,13 +571,15 @@
   }
   function removeItem(id) {
     const m = findMine(id); if (!m) return Promise.resolve();
-    const wasActive = S.active === id;
+    const wasActive = S.active === id, keptWas = S.kept[id];
     const gone = () => {
       S.mine = S.mine.filter(x => x.id !== id); saveMine();
+      // A removed project takes its shortlist with it; undoing the removal brings both back.
+      if (keptWas) { delete S.kept[id]; store('rm.kept', S.kept); }
       S.removed = [id].concat(S.removed.filter(x => x !== id)).slice(0, 40); store('rm.removed', S.removed);
       if (S.active === id) { const next = mineOf('resume').filter(x => isHeld(x.id)).pop(); S.active = next ? next.id : null; store('rm.active', S.active); S.fit = null; }
       if (S.held) delete S.held[id];
-      if (m.text) toast('Removed “' + nm(m) + '”.', 'Undo', () => undoRemove(m, wasActive));
+      if (m.text) toast('Removed “' + nm(m) + '”.', 'Undo', () => { if (keptWas) { S.kept[id] = keptWas; store('rm.kept', S.kept); } return undoRemove(m, wasActive); });
     };
     return api(m.kind === 'resume' ? 'resume-remove' : 'match-remove', { id: id, holder: holder() }).catch(() => {}).then(() => { gone(); return api('projects'); }).then(rows => setProjects(rows), () => {}).then(() => {
       if ((route.view === 'placed' || route.view === 'project') && route.id === id) location.hash = '#/';
@@ -691,7 +696,7 @@
     }).catch(e => {
       if (route.view !== 'placed' || route.id !== id) return;
       const removed = !findMine(id) && S.removed.indexOf(id) >= 0;
-      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || (removed ? 'Resume removed' : 'Resume not found')) + '</h1><p class="meta">' + (removed ? 'You removed this resume. <a class="link" href="#/">Back to yours</a>' : 'This resume is no longer on the server.') + '</p></div>' : failure(e, true);
+      $('plh').innerHTML = e.missing ? '<div class="plh__main"><h1>' + esc((findMine(id) || {}).name || (removed ? 'Resume removed' : 'Resume not found')) + '</h1><p class="meta">' + (removed ? 'You removed this resume.' : 'It may have been removed, or the address may be wrong.') + ' <a class="link" href="#/">Back to the start</a></p></div>' : failure(e, true);
       if (e.missing) checkMine().then(() => { drawRail(); drawBanner(); });
     });
   }
@@ -833,6 +838,7 @@
       (s.yours ? '<div class="ph__acts"><button type="button" class="btn btn--quiet" data-remove="' + esc(s.id) + '">Remove</button></div>' : '') + '</div>' + setLine();
     $('pgrid').classList.toggle('pgrid--solo', !W.rank.computational);
     drawPbar(); watchHead();
+    document.title = (s.yours && m ? m.name : s.title) + ' · Resume Matcher';
     if (sliding && $('pop-w')) { const p = $('pop-w'); p.classList.add('pop--still'); p.hidden = false; document.querySelector('[data-pop="w"]').setAttribute('aria-expanded', 'true'); placePop(p); $('mix-range').focus(); }
     // Your rank in the grant's other years comes from the placement in every list, once it is in.
     if (several && W.extra && W.extra === activeId() && !(S.fit && S.fit.key === fitKey(W.extra))) ensureFit().then(f => { if (f && W && W.subject === s) drawHead(); });
@@ -1163,7 +1169,9 @@
     const termsOf = d => d.found.map(f => f.term), tA = termsOf(dA), tB = termsOf(dB);
     const both = tA.filter(t => tB.indexOf(t) >= 0);
     const only = (mine, theirs) => mine.filter(t => theirs.indexOf(t) < 0);
-    const gap = x => Math.abs(x).toFixed(2);
+    // Two gaps that read the same to two places are given a third, so the larger can be seen to be larger.
+    const places = Math.abs(de).toFixed(2) === Math.abs(dm).toFixed(2) ? 3 : 2;
+    const gap = x => Math.abs(x).toFixed(places);
     const say = 'The ' + ord(rA.rank) + ' is ahead by ' + (rA.score - rB.score).toFixed(3) + '. ' +
       (de >= 0 && dm >= 0 ? 'It leads on both parts: meaning by ' + gap(dm) + ' and exact terms by ' + gap(de) + '.'
         : dm > 0 ? 'It leads on meaning by ' + gap(dm) + ', which outweighs trailing on exact terms by ' + gap(de) + '.'
@@ -1641,6 +1649,8 @@
   function placePop(p) {
     p.style.left = '';
     const list = $('rl'); if (p.id !== 'pop-w' || !list) return;
+    // On a narrow screen the menu is at the foot of the screen: bring the top of the list up above it.
+    if (getComputedStyle(p).position === 'fixed') { if (!p.classList.contains('pop--still')) list.scrollIntoView({ block: 'start' }); return; }
     const edge = list.getBoundingClientRect().right + 12, box = p.getBoundingClientRect();
     if (box.left < edge && edge + box.width <= innerWidth - 12) p.style.left = Math.round(edge - box.left) + 'px';
   }
@@ -1821,6 +1831,17 @@
     if (f) takeFile(f, kind);
   });
   window.addEventListener('hashchange', render);
+  // Another tab of this browser changed what the browser keeps. Each tab saves a whole list at a time, so this
+  // one takes the other's copy first; otherwise its next save would undo what the other tab did.
+  window.addEventListener('storage', e => {
+    if (!e.key || e.key.indexOf('rm.') !== 0 || !S.overview) return;
+    if (e.key === 'rm.mine') { S.mine = store('rm.mine') || []; S.fit = null; checkMine().catch(() => {}).then(() => { drawRail(); drawBanner(); if (route.view === 'home') drawHome(); }); }
+    else if (e.key === 'rm.kept') { S.kept = store('rm.kept') || {}; drawRail(); if (route.view === 'short') drawShort(); }
+    else if (e.key === 'rm.active') { S.active = store('rm.active') || null; S.fit = null; }
+    else if (e.key === 'rm.recent') { S.recent = store('rm.recent') || []; drawRail(); }
+    else if (e.key === 'rm.removed') S.removed = store('rm.removed') || [];
+    else if (e.key === 'rm.prefs') { Object.assign(S.prefs, store('rm.prefs') || {}); if (!document.querySelector('.pop:not([hidden])') && (route.view === 'project' || route.view === 'placed')) rerank(); }
+  });
   window.addEventListener('resize', () => drawLinks());
   // Has the server lost what this browser added (a restart)? Asked when the tab is come back to, and when an
   // answer arrives from a new run of the server. The page is drawn again only if what is held has changed.

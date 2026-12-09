@@ -324,7 +324,7 @@ a.yi:hover { background: var(--wash-2); }
 .prow__body b { display: block; color: var(--ink); }
 .prow__body small { display: block; color: var(--ink-3); }
 details.fine { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
-details.fine summary { width: max-content; color: var(--ink-2); font-weight: 600; cursor: pointer; }
+details.fine summary { width: max-content; max-width: 100%; color: var(--ink-2); font-weight: 600; cursor: pointer; }
 details.fine p { margin-top: 12px; }
 .prose li { max-width: 760px; margin: 8px 0 0 20px; list-style: disc; color: var(--ink-2); }
 .fulltext { margin-top: 12px; color: var(--ink-2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -694,6 +694,17 @@ mark.flash { animation: flash 1.2s var(--ease); }
   .made__steps li span { grid-column: 2; }
   .bf__sort { margin-left: 0; }
   .pop { max-width: calc(100vw - 48px); }
+  /* The list fills the width here, so the score mix opens at the foot of the screen and the rows stay in view above it. */
+  #pop-w { position: fixed; top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; max-width: 460px; margin: 0 auto; animation: none; }
+  #rl { scroll-margin-top: 48px; }
+}
+@media (max-width: 560px) {
+  /* A phone: an opened resume's name takes the full width, with its buttons under it. */
+  .wh { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wh__acts { flex-wrap: wrap; }
+  .home, .desk, .add, .placed, .browse, .short, .how { padding-left: 16px; padding-right: 16px; }
+  .detail { padding-left: 16px; padding-right: 16px; }
+  .banner { padding-left: 16px; padding-right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

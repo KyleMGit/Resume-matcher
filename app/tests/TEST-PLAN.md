@@ -14,7 +14,7 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 | A2 | Enter a wrong password. | The same page with a plain message that the password was wrong. The field is empty again. |
 | A3 | Enter the right password. | The first screen of the app. |
 | A4 | Press "Sign out" at the foot of the rail. | The sign-in page. Going back to any app address returns to the sign-in page. |
-| A5 | Once signed in, look at the foot of the rail. | The line "Resume text has names and contact details removed but is not anonymous. Do not copy or share it." and "Sign out". |
+| A5 | Once signed in, look at the foot of the rail. | The line "Resume text has contact details removed but is not anonymous. Do not copy or share it." and "Sign out". |
 
 ## B. First screen and the rail
 
@@ -174,7 +174,7 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 |---|---|---|
 | O1 | At 1440 by 900 and 1280 by 720, open every page in B to M. | Nothing is cut off, overlaps or scrolls sideways. On ENACT at 1280 by 720 five whole rows show without scrolling. |
 | O2 | At 820 wide, open `#/`, ENACT, an opened resume, the comparison, `#/projects`, `#/add/resume`, `#/how`. | No sideways scrolling; an opened resume's heading and buttons sit below the project bar. |
-| O3 | At 390 wide (a phone). | See section Q. |
+| O3 | At 390 wide (a phone). | See Q8 and Q9. |
 
 ## P. The hosted site's health
 
@@ -186,4 +186,21 @@ ENACT is `#/p/5U24TR004111-04`. HSV is `#/p/5R01AI030612-29`.
 
 ## Q. Added on 2026-12-09
 
-Cases for the score-mix slider and the phone layout are added below when those are built.
+The score mix as a slider, the phone layout, and the faults the first run on the hosted site found.
+
+| # | Do | Expect |
+|---|---|---|
+| Q1 | On ENACT open "Score mix". | A slider above the four mixes, its thumb a quarter of the way along, blue to its left and orange to its right, "Meaning only" and "Exact terms only" at its ends. On a wide screen the menu stands beside the list and covers none of it. |
+| Q2 | Drag the thumb slowly to the right end and hold. | While it moves the rows glide to their new places, each saying where it stood ("was 3rd", "new"); the settings line names the mix under the thumb; the line under the list follows (nDCG@5 0.65 at the right end). Each step answers within 1 s. The menu stays open. |
+| Q3 | Release the thumb, then drag to about 40%. | The menu is still open with the slider in hand. The settings line reads "Score mix: 40% exact, 60% meaning" with "Reset"; none of the four mixes is marked; "How this list was made" and an opened resume's rank agree with the list. Where a resume in the top five has no hand grade the line under the list says so in place of a figure. |
+| Q4 | With the slider focused press the left and right arrow keys. | Each press moves the mix by 5% and re-ranks. |
+| Q5 | Click one of the four mixes, or press Esc. | The mix is chosen (or left as it is) and the menu closes. "Reset" returns to 25% exact, 75% meaning. |
+| Q6 | Open a resume in the list, then drag the slider. | The list re-ranks while it moves; on release the opened resume's rank and score parts are the new ones. |
+| Q7 | On an added resume's own page, move the slider and release. | On release its places in every project are worked out again at that mix (some seconds). |
+| Q8 | At 390 wide open `#/`, ENACT, an opened resume, the comparison, `#/projects`, `#/add/resume`, `#/how`, `#/shortlist`, the find box. | No sideways scrolling anywhere. The rail is a strip across the top. An opened resume's name is on one line with its buttons under it. |
+| Q9 | At 390 wide open "Score mix" on ENACT and drag the slider. | The menu is at the foot of the screen, the first rows of the list are in view above it and re-rank as the thumb moves. |
+| Q10 | Add a project, keep one of its resumes, remove the project, open the shortlist. | The kept resume is gone with the project and the rail's count is right. "Undo" brings back both. |
+| Q11 | Open the site in two tabs. In one add a resume and keep a resume; in the other, without reloading, keep a different resume. Reload both. | Both tabs list the added resume under "Yours" and both kept resumes on the shortlist. A change of "Show 10" or of the mix in one tab is in force in the other. |
+| Q12 | Compare two resumes whose scores are within 0.01. | The sentence never gives two equal figures where one is said to outweigh the other; it gives a third decimal. |
+| Q13 | Read the browser tab's title on a project, "How it ranks", the shortlist and an added resume. | Each names its page, then "Resume Matcher". |
+| Q14 | Open `#/r/r-doesnotexist`. | "Resume not found", a line saying it may have been removed or the address may be wrong, and "Back to the start". |

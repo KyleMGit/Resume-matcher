@@ -355,6 +355,36 @@ let chrome = null;   // stopped on every way out, an abort included
     await go(h); await sleep(900);
     ok('no horizontal overflow at 820 wide on ' + h, await ev('document.documentElement.scrollWidth <= window.innerWidth && document.getElementById("main").scrollWidth <= document.getElementById("main").clientWidth + 1'), await ev('document.documentElement.scrollWidth + "/" + document.getElementById("main").scrollWidth'));
   }
+  // Found on the hosted site, 2026-12-09. A removed project takes its shortlist with it; a second tab's changes
+  // are taken up, so this tab's next save does not undo them; and the tab's title names the page.
+  await size(1280, 720);
+  await go('#/add/project'); await until('document.getElementById("a-text")'); await click('.eg[data-eg="1"]'); await until('!!document.getElementById("a-go")', 20000); await click('#a-go');
+  await until('/#\\/p\\/m-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll("#rl .row").length >= 5', 30000);
+  const madeId = (await ev('location.hash')).slice(4);
+  await click('#rl .row .keep'); await until('!!(JSON.parse(localStorage.getItem("rm.kept")||"{}")["' + madeId + '"])');
+  await click('.ph__acts [data-remove]'); await until('location.hash === "#/" || location.hash === ""', 20000);
+  ok('a removed project takes its kept resumes off the shortlist', await until('!(JSON.parse(localStorage.getItem("rm.kept")||"{}")["' + madeId + '"])', 8000));
+  await go(E); await until('document.querySelectorAll("#rl .row").length >= 5', 20000);
+  ok('the tab is titled with the page it shows', /^ENACT.* · Resume Matcher$/.test(await ev('document.title')), await ev('document.title'));
+  await click('#rl .row .keep'); await until('Object.keys(JSON.parse(localStorage.getItem("rm.kept")||"{}")).length === 1');
+  // What another tab would do: empty the shortlist in the browser's store, which tells this tab so.
+  await ev('(function(){localStorage.setItem("rm.kept","{}"); window.dispatchEvent(new StorageEvent("storage",{key:"rm.kept"}));})()');
+  await go('#/how'); await go(E + '/r/26585242'); await until('document.querySelector("#pane-sheet h2")', 20000); await key('K'); await sleep(300);
+  ok('a change made in another tab is taken up, and the next save here keeps it', await ev('(function(){var k=JSON.parse(localStorage.getItem("rm.kept")||"{}"), ids=[]; Object.keys(k).forEach(function(p){ids=ids.concat(Object.keys(k[p].items));}); return ids.length === 1 && ids[0] === "26585242";})()'), await ev('localStorage.getItem("rm.kept").slice(0,120)'));
+  await key('K'); await sleep(300);
+  // A phone, 390 wide: nothing scrolls sideways, an opened resume's name has the full width, and the score mix
+  // opens at the foot of the screen with the top of the list in view above it.
+  await size(390, 844);
+  for (const h of ['#/', E, E + '/r/26585242', E + '/compare', '#/projects', '#/add/resume', '#/how', '#/shortlist']) {
+    await go(h); await sleep(900);
+    ok('no horizontal overflow at 390 wide on ' + h, await ev('document.documentElement.scrollWidth <= window.innerWidth && document.getElementById("main").scrollWidth <= document.getElementById("main").clientWidth + 1'), await ev('document.documentElement.scrollWidth + "/" + document.getElementById("main").scrollWidth'));
+  }
+  await go(E + '/r/26585242'); await until('document.querySelector("#pane-sheet h2")', 20000);
+  ok('at 390 an opened resume\'s name is on one line, with its buttons under it', await ev('(function(){var h=document.querySelector("#pane-sheet h2").getBoundingClientRect(), a=document.querySelector(".wh__acts").getBoundingClientRect(); return h.height < 40 && a.top >= h.bottom;})()'), await ev('Math.round(document.querySelector("#pane-sheet h2").getBoundingClientRect().height) + " high"'));
+  await go(E); await until('document.querySelectorAll("#rl .row").length >= 5', 20000);
+  await click('[data-pop="w"]'); await sleep(400);
+  ok('at 390 the score mix opens at the foot of the screen and the first row is in view above it', await ev('(function(){var p=document.getElementById("pop-w").getBoundingClientRect(), r=document.querySelector("#rl .row").getBoundingClientRect(); return !document.getElementById("pop-w").hidden && p.bottom <= innerHeight && p.bottom > innerHeight - 40 && r.top >= 0 && r.bottom <= p.top;})()'));
+  await key('Escape');
   ok('no script errors', errors.length === 0, errors.join(' | ').slice(0, 400));
   console.log(results.join('\n'));
   ws.close(); chrome.kill();
