@@ -670,9 +670,13 @@
   }
   // "Show 10 · 20" at the foot of a list: the other lengths it can be shown at.
   const showHTML = (name, sizes, now) => '<p class="showmore">Show ' + sizes.filter(n => n !== now).map(n => '<button type="button" class="link link--quiet" data-show="' + name + '" data-n="' + n + '">' + n + '</button>').join('<span class="sep">·</span>') + '</p>';
+  // An added item this browser removed stays removed here, though the server may still hold its text for
+  // another browser that added the same (everyone is offered the same examples).
+  const dropped = id => !findMine(id) && S.removed.indexOf(id) >= 0;
+  const gone = () => { const e = new Error('Removed.'); e.missing = true; return Promise.reject(e); };
   function loadPlaced() {
     const id = route.id;
-    api('fit?id=' + enc(id) + '&top=50&mode=' + S.prefs.mode + '&w=' + S.prefs.w + '&all=1').then(f => {
+    (dropped(id) ? gone() : api('fit?id=' + enc(id) + '&top=50&mode=' + S.prefs.mode + '&w=' + S.prefs.w + '&all=1')).then(f => {
       if (route.view !== 'placed' || route.id !== id) return;
       lastFit = f;
       if (id === activeId()) { S.fit = Object.assign(f, { key: fitKey(id) }); drawRail(); }
@@ -738,7 +742,7 @@
       '<section class="detail" id="detail" aria-live="polite"></section></div></div>';
     load();
     function load() {
-      Promise.allSettled([api('subject?id=' + enc(id)), rankRequest(route.rid), baseRequest()]).then(got => {
+      Promise.allSettled([dropped(id) ? gone() : api('subject?id=' + enc(id)), rankRequest(route.rid), baseRequest()]).then(got => {
         if (!W || W.id !== id) return;
         const bad = got.filter(g => g.status === 'rejected').map(g => g.reason);
         if (got[0].status === 'fulfilled' && bad.length && bad[0].missing && W.extra) {

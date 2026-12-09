@@ -372,8 +372,13 @@ let chrome = null;   // stopped on every way out, an abort included
   await until('/#\\/p\\/m-[0-9a-f]{10}$/.test(location.hash) && document.querySelectorAll("#rl .row").length >= 5', 30000);
   const madeId = (await ev('location.hash')).slice(4);
   await click('#rl .row .keep'); await until('!!(JSON.parse(localStorage.getItem("rm.kept")||"{}")["' + madeId + '"])');
+  // Another browser added the same example, so the server goes on holding it after this one removes it.
+  await ev('fetch("/api/mine?ids=' + madeId + '&holder=drivesecondbrowser").then(function(r){return r.status;})');
   await click('.ph__acts [data-remove]'); await until('location.hash === "#/" || location.hash === ""', 20000);
   ok('a removed project takes its kept resumes off the shortlist', await until('!(JSON.parse(localStorage.getItem("rm.kept")||"{}")["' + madeId + '"])', 8000));
+  await go('#/p/' + madeId);
+  ok('a removed project stays removed at its old address, though another browser still holds it', await until('/Project removed/.test((document.querySelector(".ph__title")||{}).textContent||"")', 10000), await text('.ph__main'));
+  await ev('fetch("/api/match-remove",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:"' + madeId + '",holder:"drivesecondbrowser"})}).then(function(r){return r.status;})');
   await go(E); await until('document.querySelectorAll("#rl .row").length >= 5', 20000);
   ok('the tab is titled with the page it shows', /^ENACT.* · Resume Matcher$/.test(await ev('document.title')), await ev('document.title'));
   await click('#rl .row .keep'); await until('Object.keys(JSON.parse(localStorage.getItem("rm.kept")||"{}")).length === 1');
