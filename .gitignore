@@ -4,6 +4,7 @@
 /_scratch/
 /.idea/
 /.venv/
+/.venv-x86/
 /.env
 /.env.*
 __pycache__/

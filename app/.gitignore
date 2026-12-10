@@ -1,0 +1,8 @@
+# Public NIH text fetched by fetch_display.py; regenerate rather than commit (the project keeps data out of Git).
+cache/
+# Browser profiles and screenshots written by the test scripts.
+tests/edgeprof*/
+tests/**/*.png
+tests/*/
+# Invented files for trying an upload.
+!tests/fixtures/
